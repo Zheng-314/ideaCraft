@@ -5,10 +5,15 @@ import TurndownService from 'turndown';
 
 interface ExportToolbarProps {
   docStates: Record<string, { status: string; content: string | null }>;
+  editedDocs: Record<string, string>;
   ideaText: string;
 }
 
-export function ExportToolbar({ docStates, ideaText }: ExportToolbarProps) {
+export function ExportToolbar({ docStates, editedDocs, ideaText }: ExportToolbarProps) {
+  function getContent(docId: string): string | null {
+    return editedDocs[docId] || docStates[docId]?.content || null;
+  }
+
   const [toast, setToast] = useState('');
 
   function showToast(msg: string) {
@@ -32,7 +37,7 @@ export function ExportToolbar({ docStates, ideaText }: ExportToolbarProps) {
     let md = `# IdeaLens 分析报告\n\n> ${ideaText}\n\n---\n\n`;
 
     for (const [id, name] of Object.entries(docNames)) {
-      const content = docStates[id]?.content;
+      const content = getContent(id);
       if (!content) continue;
       md += `## ${name}\n\n${turndown.turndown(content)}\n\n---\n\n`;
     }
@@ -58,7 +63,7 @@ export function ExportToolbar({ docStates, ideaText }: ExportToolbarProps) {
     let text = `IdeaLens 分析报告\n${ideaText}\n\n`;
 
     for (const [id, name] of Object.entries(docNames)) {
-      const content = docStates[id]?.content;
+      const content = getContent(id);
       if (!content) continue;
       const plain = content.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
       text += `${name}\n${plain}\n\n`;

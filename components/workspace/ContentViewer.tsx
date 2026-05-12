@@ -180,7 +180,7 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, on
           )}
         </motion.div>
       </AnimatePresence>
-      {isComplete && <ExportToolbar docStates={docStates} ideaText={ideaText} />}
+      {isComplete && <ExportToolbar docStates={docStates} editedDocs={editedDocs} ideaText={ideaText} />}
     </div>
   );
 }
