@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Nav } from '@/components/Nav';
+import LandingExamples from '@/components/landing/LandingExamples';
 
 const DEMO_IDEA = '一个帮助 vibe coders 在写代码前先分析需求的 AI 工具——用户输入想法，AI 生成完整的需求文档、市场分析和技术方案';
 const SPRING_STAGGER = { type: 'spring', stiffness: 260, damping: 28 } as const;
@@ -134,6 +135,8 @@ export default function LandingPage() {
           </motion.p>
         </div>
       </section>
+
+      <LandingExamples />
     </div>
   );
 }
