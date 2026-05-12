@@ -65,6 +65,7 @@ export function WorkspaceLayout({ ideaId, ideaText }: WorkspaceLayoutProps) {
     docStates, activeDocId, progressPercent, isGenerating, isComplete, setActiveDoc,
   } = useWorkspace(ideaId, ideaText);
 
+  const isAnonymous = ideaId.startsWith('anon_');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Auto-close drawer when a doc is selected on mobile
@@ -187,6 +188,7 @@ export function WorkspaceLayout({ ideaId, ideaText }: WorkspaceLayoutProps) {
             activeDocId={activeDocId}
             docStates={docStates}
             isComplete={isComplete}
+            isAnonymous={isAnonymous}
             onSelectDoc={handleSelectDoc}
           />
         </div>

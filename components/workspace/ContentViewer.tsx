@@ -7,6 +7,7 @@ import { EditableDocReader } from './EditableDocReader';
 import { BetaTools } from './BetaTools';
 import { buildProductBrief, type ProductBriefData } from '@/lib/utils/decision-card';
 import { ExportToolbar } from './ExportToolbar';
+import { AnonymousGate } from './AnonymousGate';
 import { useWorkspaceStore } from '@/store/workspace';
 
 interface ContentViewerProps {
@@ -14,6 +15,7 @@ interface ContentViewerProps {
   activeDocId: string | null;
   docStates: Record<string, { status: string; content: string | null; errorMsg: string | null }>;
   isComplete?: boolean;
+  isAnonymous?: boolean;
   onSelectDoc: (id: string) => void;
 }
 
@@ -21,7 +23,7 @@ const SPRING = { type: 'spring', stiffness: 280, damping: 28, mass: 0.9 } as con
 
 const SIG_COLOR = { positive: '#2d7a4f', neutral: '#c96a1a', concern: '#be3a3a' } as const;
 
-export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, onSelectDoc }: ContentViewerProps) {
+export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, isAnonymous, onSelectDoc }: ContentViewerProps) {
   const editedDocs = useWorkspaceStore((s) => s.editedDocs);
   const setEditedDoc = useWorkspaceStore((s) => s.setEditedDoc);
   const activeDoc = activeDocId ? DOC_SCHEMA.find((d) => d.id === activeDocId) : null;
@@ -156,11 +158,13 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, on
               <p style={{ fontSize: 14, color: 'var(--text2)', marginBottom: 36, lineHeight: 1.6 }}>
                 {activeDoc.subtitle}
               </p>
-              <EditableDocReader
-                content={docStates[activeDoc.id].content!}
-                editedContent={editedDocs[activeDoc.id]}
-                onSave={(newContent) => setEditedDoc(activeDoc.id, newContent)}
-              />
+              <AnonymousGate isAnonymous={!!isAnonymous}>
+                <EditableDocReader
+                  content={docStates[activeDoc.id].content!}
+                  editedContent={editedDocs[activeDoc.id]}
+                  onSave={(newContent) => setEditedDoc(activeDoc.id, newContent)}
+                />
+              </AnonymousGate>
               <nav style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 44, paddingTop: 24, borderTop: '1px solid var(--border)' }}>
                 <button
                   onClick={() => prevDoc ? onSelectDoc(prevDoc.id) : onSelectDoc('overview')}
