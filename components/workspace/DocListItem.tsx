@@ -12,12 +12,13 @@ interface DocListItemProps {
   status: DocStatus;
   isActive: boolean;
   isClickable: boolean;
+  isEdited?: boolean;
   index: number;
   onClick: () => void;
 }
 
 export function DocListItem({
-  num, title, subtitle, color, status, isActive, isClickable, index, onClick,
+  num, title, subtitle, color, status, isActive, isClickable, isEdited, index, onClick,
 }: DocListItemProps) {
   return (
     <motion.div
@@ -76,6 +77,14 @@ export function DocListItem({
         </div>
       </div>
 
+      {isEdited && (
+        <span style={{
+          fontFamily: 'var(--font-mono)', fontSize: 9,
+          color: 'var(--accent)', letterSpacing: '0.05em',
+        }}>
+          已编辑
+        </span>
+      )}
       <div style={{
         width: 3, height: 24, borderRadius: 2,
         background: color,

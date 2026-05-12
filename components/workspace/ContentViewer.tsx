@@ -2,10 +2,12 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { DOC_SCHEMA } from '@/lib/schemas/docs';
-import { DocReader } from './DocReader';
+// import { DocReader } from './DocReader';
+import { EditableDocReader } from './EditableDocReader';
 import { BetaTools } from './BetaTools';
 import { buildProductBrief, type ProductBriefData } from '@/lib/utils/decision-card';
 import { ExportToolbar } from './ExportToolbar';
+import { useWorkspaceStore } from '@/store/workspace';
 
 interface ContentViewerProps {
   ideaText: string;
@@ -20,6 +22,8 @@ const SPRING = { type: 'spring', stiffness: 280, damping: 28, mass: 0.9 } as con
 const SIG_COLOR = { positive: '#2d7a4f', neutral: '#c96a1a', concern: '#be3a3a' } as const;
 
 export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, onSelectDoc }: ContentViewerProps) {
+  const editedDocs = useWorkspaceStore((s) => s.editedDocs);
+  const setEditedDoc = useWorkspaceStore((s) => s.setEditedDoc);
   const activeDoc = activeDocId ? DOC_SCHEMA.find((d) => d.id === activeDocId) : null;
   const isOverview = activeDocId === 'overview';
 
@@ -152,7 +156,11 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, on
               <p style={{ fontSize: 14, color: 'var(--text2)', marginBottom: 36, lineHeight: 1.6 }}>
                 {activeDoc.subtitle}
               </p>
-              <DocReader content={docStates[activeDoc.id].content!} />
+              <EditableDocReader
+                content={docStates[activeDoc.id].content!}
+                editedContent={editedDocs[activeDoc.id]}
+                onSave={(newContent) => setEditedDoc(activeDoc.id, newContent)}
+              />
               <nav style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 44, paddingTop: 24, borderTop: '1px solid var(--border)' }}>
                 <button
                   onClick={() => prevDoc ? onSelectDoc(prevDoc.id) : onSelectDoc('overview')}
