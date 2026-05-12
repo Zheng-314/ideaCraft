@@ -1,26 +1,318 @@
 @import "tailwindcss";
 
+@theme {
+  --color-bg: #f7f5f2;
+  --color-surface: #ffffff;
+  --color-surface2: #f0ede8;
+  --color-border: #e4dfd8;
+  --color-border2: #d0c9c0;
+  --color-accent: #a8722a;
+  --color-accent2: #c4873a;
+  --color-text: #1a1706;
+  --color-text2: #6b6456;
+  --color-muted: #b0a898;
+  --color-doc1: #a8722a;
+  --color-doc2: #2563ab;
+  --color-doc3: #2d7a4f;
+  --color-doc4: #7c3acd;
+  --color-doc5: #c96a1a;
+  --color-doc6: #be3a3a;
+  --color-doc7: #1a7a8a;
+  --color-doc8: #a8722a;
+
+  --font-display: "DM Serif Display", ui-serif, Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+  --font-body: "DM Sans", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f7f5f2;
+  --surface: #ffffff;
+  --surface2: #f0ede8;
+  --border: #e4dfd8;
+  --border2: #d0c9c0;
+  --accent: #a8722a;
+  --accent2: #c4873a;
+  --accent-dim: rgba(168, 114, 42, 0.1);
+  --text: #1a1706;
+  --text2: #6b6456;
+  --muted: #b0a898;
+  --red: #c0392b;
+  --red-bg: rgba(190, 58, 58, 0.1);
+  --red-strong: #7f1d1d;
+  --red-on-strong: #fca5a5;
+  --green: #2d7a4f;
+  --green-bg: rgba(45, 122, 79, 0.1);
+  --blue: #2563ab;
+  --doc1: #a8722a;
+  --doc2: #2563ab;
+  --doc3: #2d7a4f;
+  --doc4: #7c3acd;
+  --doc5: #c96a1a;
+  --doc6: #be3a3a;
+  --doc7: #1a7a8a;
+  --doc8: #a8722a;
+  --console-bg: linear-gradient(135deg, #0f0c06 0%, #1a1206 100%);
+  --console-fg: #c4873a;
+  --console-border: rgba(196, 135, 58, 0.5);
+  --console-glow: 0 0 18px rgba(168, 114, 42, 0.15);
+  --radius: 4px;
+  --radius2: 8px;
+  --transition: 0.2s ease;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.65;
+  min-height: 100vh;
+}
+
+a { color: var(--accent); text-decoration: none; }
+button { cursor: pointer; font-family: var(--font-body); border: none; background: none; }
+textarea { font-family: var(--font-body); resize: none; }
+input, textarea { outline: none; }
+
+/* ── DOC CONTENT STYLES ─────────────────────────────────────────────────── */
+.doc-content {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.doc-content h3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--text);
+  margin: 28px 0 12px;
+  letter-spacing: -0.3px;
+}
+
+.doc-content h4 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 20px 0 8px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.doc-content p {
+  margin: 0 0 12px;
+  color: var(--text2);
+}
+
+.doc-content ul, .doc-content ol {
+  margin: 8px 0 16px 20px;
+}
+
+.doc-content li {
+  margin-bottom: 6px;
+  color: var(--text2);
+}
+
+.doc-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 13px;
+}
+
+.doc-content th {
+  background: var(--surface2);
+  padding: 10px 14px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text2);
+  border-bottom: 2px solid var(--border);
+}
+
+.doc-content td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text2);
+  vertical-align: top;
+}
+
+.doc-content tr:last-child td {
+  border-bottom: none;
+}
+
+.doc-content .highlight {
+  background: var(--accent-dim);
+  border-left: 3px solid var(--accent);
+  padding: 14px 18px;
+  border-radius: 0 var(--radius2) var(--radius2) 0;
+  margin: 16px 0;
+}
+
+.doc-content .highlight p {
+  color: var(--text);
+  margin: 0;
+}
+
+.doc-content .tag {
+  display: inline-block;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  margin: 2px 3px;
+}
+
+.doc-content .risk-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.doc-content .risk-badge.risk-high {
+  background: rgba(192, 57, 43, 0.1);
+  color: var(--red);
+}
+
+.doc-content .risk-badge.risk-med {
+  background: rgba(201, 106, 26, 0.1);
+  color: var(--doc5);
+}
+
+.doc-content .risk-badge.risk-low {
+  background: rgba(45, 122, 79, 0.1);
+  color: var(--green);
+}
+
+/* ── ANIMATIONS ──────────────────────────────────────────────────────────── */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes spin-ring {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes checkmark-draw {
+  from { stroke-dashoffset: 20; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes console-btn-glow {
+  0%, 100% { box-shadow: 0 0 18px rgba(168,114,42,.18), 0 0 36px rgba(168,114,42,.06); }
+  50%       { box-shadow: 0 0 26px rgba(168,114,42,.38), 0 0 52px rgba(168,114,42,.14); }
+}
+
+/* ── RESPONSIVE LAYOUTS ──────────────────────────────────────────────────── */
+/* Workspace: sidebar collapses to a slide-in drawer below 768px. */
+.workspace-shell { display: flex; height: calc(100vh - 56px); overflow: hidden; }
+
+.workspace-sidebar {
+  width: 272px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.workspace-toggle { display: none; }
+
+@media (max-width: 767px) {
+  .workspace-shell { position: relative; }
+
+  .workspace-sidebar {
+    position: fixed;
+    top: 56px;
+    left: 0;
+    bottom: 0;
+    width: min(86vw, 320px);
+    z-index: 40;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    box-shadow: 4px 0 24px rgba(15, 12, 6, 0.12);
+  }
+  .workspace-sidebar[data-open="true"] { transform: translateX(0); }
+
+  .workspace-backdrop {
+    position: fixed;
+    inset: 56px 0 0 0;
+    background: rgba(15, 12, 6, 0.35);
+    z-index: 30;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .workspace-backdrop[data-open="true"] { opacity: 1; pointer-events: auto; }
+
+  .workspace-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    z-index: 20;
+    padding: 6px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 20px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .workspace-content { padding-top: 36px; }
+}
+
+/* Pricing: 2-column grid stacks below 720px. */
+.pricing-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+@media (max-width: 720px) {
+  .pricing-grid { grid-template-columns: 1fr; }
+}
+
+/* ── PRINT STYLES ──────────────────────────────────────────────────────── */
+@media print {
+  nav, .workspace-sidebar, .workspace-toggle, .workspace-backdrop {
+    display: none !important;
+  }
+  .workspace-shell {
+    display: block !important;
+    height: auto !important;
+  }
+  .workspace-content {
+    overflow: visible !important;
+  }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
