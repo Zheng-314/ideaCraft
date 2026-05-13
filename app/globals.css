@@ -226,7 +226,7 @@ input, textarea { outline: none; }
 
 /* ── RESPONSIVE LAYOUTS ──────────────────────────────────────────────────── */
 /* Workspace: sidebar collapses to a slide-in drawer below 768px. */
-.workspace-shell { display: flex; height: calc(100vh - 56px); overflow: hidden; }
+.workspace-shell { display: flex; flex-wrap: wrap; height: calc(100vh - 56px); overflow: hidden; }
 
 .workspace-sidebar {
   width: 272px;
@@ -315,4 +315,13 @@ input, textarea { outline: none; }
 @keyframes fadeInUp {
   from { opacity: 0; transform: translateX(-50%) translateY(4px); }
   to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* Nav mobile */
+.nav-links { display: flex; }
+.nav-hamburger { display: none; }
+
+@media (max-width: 767px) {
+  .nav-links { display: none !important; }
+  .nav-hamburger { display: flex !important; }
 }

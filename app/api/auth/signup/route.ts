@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createUser, setSessionUserId } from '@/lib/server/storage';
+import { prisma } from '@/lib/db';
+import { hashPassword, setSessionCookie } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
-  const { email, password } = await request.json();
+  let body: { email?: string; password?: string };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ message: '请求格式错误' }, { status: 400 });
+  }
+
+  const { email, password } = body;
 
   if (!email || !password) {
     return NextResponse.json({ message: '请输入邮箱和密码' }, { status: 400 });
@@ -12,15 +20,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: '密码至少 6 位' }, { status: 400 });
   }
 
-  const user = createUser(email, password);
-
-  if (!user) {
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
     return NextResponse.json({ message: '该邮箱已注册' }, { status: 409 });
   }
 
-  await setSessionUserId(user.id);
+  const user = await prisma.user.create({
+    data: {
+      email,
+      password: hashPassword(password),
+    },
+  });
+
+  await setSessionCookie(user.id);
+
   return NextResponse.json({
     success: true,
-    user: { id: user.id, email: user.email, subscription: user.subscription },
+    user: { id: user.id, email: user.email, subscription: user.plan },
   });
 }

@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local dev data (persisted sessions/users/ideas across restarts)
+/.dev-data
+
+/lib/generated/prisma

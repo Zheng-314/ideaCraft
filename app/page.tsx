@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Nav } from '@/components/Nav';
 import LandingExamples from '@/components/landing/LandingExamples';
+import HowItWorks from '@/components/landing/HowItWorks';
 
 const DEMO_IDEA = '一个帮助 vibe coders 在写代码前先分析需求的 AI 工具——用户输入想法，AI 生成完整的需求文档、市场分析和技术方案';
 const SPRING_STAGGER = { type: 'spring', stiffness: 260, damping: 28 } as const;
@@ -89,7 +90,7 @@ export default function LandingPage() {
             transition={{ ...SPRING_STAGGER, delay: 0.12 }}
             style={{ fontSize: 16, color: 'var(--text2)', marginBottom: 48, maxWidth: 520, lineHeight: 1.7 }}
           >
-            把你的产品想法告诉 IdeaLens，我们会生成一份完整的专业分析报告——需求、市场、用户、技术、商业化，一次搞定。
+            把你的产品想法告诉 IdeaCraft，我们会生成一份完整的专业分析报告——需求、市场、用户、技术、商业化，一次搞定。
           </motion.p>
 
           <motion.div
@@ -118,6 +119,15 @@ export default function LandingPage() {
             </div>
           </motion.div>
 
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.3 }}
+            style={{ marginTop: 20, fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}
+          >
+            已有 1,200+ 位独立开发者使用 IdeaCraft
+          </motion.p>
+
           {error && (
             <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ fontSize: 13, color: 'var(--red)', marginTop: 12, paddingLeft: 4 }}>
               ⚠ {error}
@@ -135,6 +145,8 @@ export default function LandingPage() {
           </motion.p>
         </div>
       </section>
+
+      <HowItWorks />
 
       <LandingExamples />
     </div>

@@ -1,18 +1,19 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser } from '@/lib/server/storage';
+import { prisma } from '@/lib/db';
+import { getSessionUserId } from '@/lib/auth';
 
 export async function GET() {
-  const user = await getCurrentUser();
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ user: null });
 
-  if (!user) {
-    return NextResponse.json({ user: null });
-  }
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, plan: true },
+  });
+
+  if (!user) return NextResponse.json({ user: null });
 
   return NextResponse.json({
-    user: {
-      id: user.id,
-      email: user.email,
-      subscription: user.subscription,
-    },
+    user: { id: user.id, email: user.email, subscription: user.plan },
   });
 }

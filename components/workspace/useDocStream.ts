@@ -48,7 +48,7 @@ export function useDocStream() {
           const parsed = JSON.parse(data);
           if (parsed.error) return { ok: false, content: parsed.error };
           if (parsed.delta) fullContent += parsed.delta;
-        } catch (_) {}
+        } catch (e) { console.error('SSE parse error:', e); }
       }
 
       if (done) break;
@@ -61,7 +61,7 @@ export function useDocStream() {
           const parsed = JSON.parse(data);
           if (parsed.error) return { ok: false, content: parsed.error };
           if (parsed.delta) fullContent += parsed.delta;
-        } catch (_) {}
+        } catch (e) { console.error('SSE parse error:', e); }
       }
     }
 

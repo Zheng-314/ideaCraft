@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useWorkspace } from './useWorkspace';
+import { useWorkspaceStore } from '@/store/workspace';
 import { DocList } from './DocList';
 import { ContentViewer } from './ContentViewer';
 import { ProgressBar } from './ProgressBar';
@@ -11,6 +13,7 @@ import { DOC_SCHEMA } from '@/lib/schemas/docs';
 interface WorkspaceLayoutProps {
   ideaId: string;
   ideaText: string;
+  exampleDocs?: Record<string, string>;
 }
 const TIPS = [
   '好的分析需要时间，就像好的产品需要打磨。',
@@ -60,13 +63,28 @@ function GeneratingTip() {
   );
 }
 
-export function WorkspaceLayout({ ideaId, ideaText }: WorkspaceLayoutProps) {
+export function WorkspaceLayout({ ideaId, ideaText, exampleDocs }: WorkspaceLayoutProps) {
   const {
-    docStates, activeDocId, progressPercent, isGenerating, isComplete, setActiveDoc,
-  } = useWorkspace(ideaId, ideaText);
+    docStates, activeDocId, progressPercent, isGenerating, isComplete, setActiveDoc, streamDoc,
+  } = useWorkspace(ideaId, ideaText, exampleDocs);
 
+  const store = useWorkspaceStore();
+  const router = useRouter();
+  const isExample = ideaId.startsWith('example_');
   const isAnonymous = ideaId.startsWith('anon_');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [migrating, setMigrating] = useState(false);
+
+  // Initialize store for example data — sets all docs to 'done' immediately
+  useEffect(() => {
+    if (!isExample || !exampleDocs || !store._hasHydrated) return;
+    store.initWorkspace(ideaId, ideaText);
+    for (const [docId, content] of Object.entries(exampleDocs)) {
+      store.setDocDone(docId, content);
+    }
+    store.markComplete();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isExample, store._hasHydrated]);
 
   // Auto-close drawer when a doc is selected on mobile
   function handleSelectDoc(id: string) {
@@ -81,6 +99,54 @@ export function WorkspaceLayout({ ideaId, ideaText }: WorkspaceLayoutProps) {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [sidebarOpen]);
+
+  // Auto-migrate anonymous workspace to account after login
+  useEffect(() => {
+    if (!isAnonymous || !isComplete || migrating) return;
+
+    let cancelled = false;
+    async function migrate() {
+      try {
+        const userRes = await fetch('/api/auth/user');
+        const userData = await userRes.json();
+        if (!userData.user) return; // Not logged in, keep showing "login to save"
+
+        setMigrating(true);
+
+        // Collect all document contents
+        const documents: Record<string, { content: string | null }> = {};
+        for (const [docId, state] of Object.entries(docStates)) {
+          if (state.status === 'done' && state.content) {
+            documents[docId] = { content: state.content };
+          }
+        }
+
+        const res = await fetch('/api/ideas/migrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: ideaText, documents }),
+        });
+
+        if (!res.ok) throw new Error('Migration failed');
+        const { id } = await res.json();
+        if (cancelled) return;
+
+        // Clean up anonymous data from store
+        const { savedWorkspaces, ...rest } = store;
+        const cleaned = { ...savedWorkspaces };
+        delete cleaned[ideaId];
+        // Redirect to permanent workspace
+        router.replace(`/workspace/${id}`);
+      } catch (err) {
+        console.error('[migrate]', err);
+        if (!cancelled) setMigrating(false);
+      }
+    }
+
+    migrate();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAnonymous, isComplete]);
 
   const hasErrors = Object.values(docStates).some(d => d.status === 'error');
 
@@ -97,6 +163,36 @@ export function WorkspaceLayout({ ideaId, ideaText }: WorkspaceLayoutProps) {
         {sidebarOpen ? '✕' : '☰'} 文档
       </button>
       <div className="workspace-shell">
+
+        {isAnonymous && (
+          <div style={{
+            width: '100%', padding: '10px 20px',
+            background: migrating ? 'rgba(45,122,79,0.08)' : 'rgba(245,158,11,0.08)',
+            borderBottom: migrating ? '1px solid rgba(45,122,79,0.2)' : '1px solid rgba(245,158,11,0.2)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            fontSize: 12, color: 'var(--text2)', flexShrink: 0,
+          }}>
+            {migrating ? (
+              <>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{
+                    display: 'inline-block', width: 12, height: 12,
+                    border: '2px solid rgba(45,122,79,0.3)', borderTopColor: '#2d7a4f',
+                    borderRadius: '50%', animation: 'spin-ring 0.8s linear infinite',
+                  }} />
+                  正在保存到你的账户...
+                </span>
+              </>
+            ) : (
+              <>
+                <span>当前为试用模式，数据仅保存在当前标签页。关闭后将丢失。</span>
+                <a href={`/login?next=/workspace/${ideaId}`} style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none', flexShrink: 0, marginLeft: 16 }}>
+                  登录并保存 →
+                </a>
+              </>
+            )}
+          </div>
+        )}
 
         <div
           className="workspace-backdrop"
@@ -155,9 +251,15 @@ export function WorkspaceLayout({ ideaId, ideaText }: WorkspaceLayoutProps) {
                 产品控制台
                 <span style={{ fontSize: 10, opacity: 0.6, fontFamily: 'var(--font-mono)' }}>↗</span>
               </a>
-              <a href="/library" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 16px', background: 'var(--accent)', color: '#000', borderRadius: 6, fontSize: 12.5, fontWeight: 600, textDecoration: 'none' }}>
-                保存到想法库
-              </a>
+              {isAnonymous ? (
+                <a href={`/login?next=/workspace/${ideaId}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 16px', background: 'var(--accent)', color: '#000', borderRadius: 6, fontSize: 12.5, fontWeight: 600, textDecoration: 'none' }}>
+                  登录并保存
+                </a>
+              ) : (
+                <a href="/library" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 16px', background: 'var(--accent)', color: '#000', borderRadius: 6, fontSize: 12.5, fontWeight: 600, textDecoration: 'none' }}>
+                  返回想法库
+                </a>
+              )}
               <a href="/" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 16px', border: '1px solid var(--border2)', color: 'var(--text2)', borderRadius: 6, fontSize: 12.5, textDecoration: 'none' }}>
                 ◎ 分析新想法
               </a>
@@ -190,6 +292,10 @@ export function WorkspaceLayout({ ideaId, ideaText }: WorkspaceLayoutProps) {
             isComplete={isComplete}
             isAnonymous={isAnonymous}
             onSelectDoc={handleSelectDoc}
+            onRetry={(docId) => {
+              const index = DOC_SCHEMA.findIndex(d => d.id === docId);
+              if (index >= 0) streamDoc(ideaId, docId, index, DOC_SCHEMA.length);
+            }}
           />
         </div>
 

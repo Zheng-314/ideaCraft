@@ -41,6 +41,7 @@ interface WorkspaceStore {
 }
 
 const initialDocStates = (): Record<string, DocState> => ({
+  overview: { status: 'pending', content: null, errorMsg: null },
   insight:  { status: 'pending', content: null, errorMsg: null },
   business: { status: 'pending', content: null, errorMsg: null },
   tech:     { status: 'pending', content: null, errorMsg: null },

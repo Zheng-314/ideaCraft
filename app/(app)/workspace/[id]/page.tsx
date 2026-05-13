@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { WorkspaceLayout } from '@/components/workspace/WorkspaceLayout';
 import { useWorkspaceStore } from '@/store/workspace';
+import { EXAMPLES } from '@/components/landing/example-data';
 
 export default function WorkspacePage({
   params,
@@ -13,6 +14,7 @@ export default function WorkspacePage({
   const router = useRouter();
   const store = useWorkspaceStore();
   const [idea, setIdea] = useState<{ id: string; content: string } | null>(null);
+  const [exampleDocs, setExampleDocs] = useState<Record<string, string> | null>(null);
   const [notFoundId, setNotFoundId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -20,6 +22,20 @@ export default function WorkspacePage({
   useEffect(() => {
     const fetchIdea = async () => {
       const { id } = await params;
+
+      // Example showcase — load from pre-written data
+      if (id.startsWith('example_')) {
+        const exId = id.slice('example_'.length);
+        const example = EXAMPLES.find(e => e.id === exId);
+        if (example && Object.keys(example.docs).length > 0) {
+          setIdea({ id, content: example.idea });
+          setExampleDocs(example.docs);
+          setLoading(false);
+          return;
+        }
+        router.push('/');
+        return;
+      }
 
       // Anonymous session — read from sessionStorage
       if (id.startsWith('anon_')) {
@@ -90,6 +106,6 @@ export default function WorkspacePage({
     return null;
   }
 
-  return <WorkspaceLayout ideaId={idea.id} ideaText={idea.content} />;
+  return <WorkspaceLayout ideaId={idea.id} ideaText={idea.content} exampleDocs={exampleDocs ?? undefined} />;
 }
 

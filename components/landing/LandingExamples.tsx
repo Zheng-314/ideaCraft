@@ -2,27 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-
-const EXAMPLES = [
-  {
-    id: 'ex1',
-    idea: '一个帮助独立开发者在写代码前先分析需求的 AI 工具——用户输入想法，AI 生成完整的需求文档、市场分析和技术方案',
-    tags: ['产品洞察', '商业化', '技术方案', '利润预测'],
-    date: '2026-04',
-  },
-  {
-    id: 'ex2',
-    idea: '面向中小餐饮店的智能库存管理系统，通过 AI 预测食材消耗量，自动下单补货，减少浪费',
-    tags: ['产品洞察', '商业化', '技术方案', '利润预测'],
-    date: '2026-04',
-  },
-  {
-    id: 'ex3',
-    idea: '一个让用户通过语音记录日常生活，AI 自动生成图文日记的 App，支持情绪分析和月度回顾',
-    tags: ['产品洞察', '商业化', '技术方案', '利润预测'],
-    date: '2026-05',
-  },
-];
+import { EXAMPLES } from './example-data';
 
 export default function LandingExamples() {
   const router = useRouter();
@@ -52,7 +32,7 @@ export default function LandingExamples() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-60px' }}
             transition={{ duration: 0.5, delay: i * 0.1 }}
-            onClick={() => router.push(`/report/${ex.id}`)}
+            onClick={() => router.push(`/workspace/example_${ex.id}`)}
             style={{
               background: 'var(--surface)',
               border: '1px solid var(--border)',

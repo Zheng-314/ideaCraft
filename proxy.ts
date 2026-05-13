@@ -1,48 +1,39 @@
-import { createServerClient } from '@supabase/ssr';
+// proxy.ts
 import { NextResponse, type NextRequest } from 'next/server';
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+import jwt from 'jsonwebtoken';
 
 const PROTECTED = ['/library'];
+const JWT_SECRET = process.env.JWT_SECRET;
+const COOKIE_NAME = 'ideacraft_session';
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Only run auth check on protected routes
   const isProtected = PROTECTED.some((p) => pathname.startsWith(p));
   if (!isProtected) return NextResponse.next({ request });
 
-  if (!SUPABASE_URL || !SUPABASE_URL.startsWith('http')) {
+  if (!JWT_SECRET) {
     return NextResponse.next({ request });
   }
 
-  let supabaseResponse = NextResponse.next({ request });
-
-  const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY!, {
-    cookies: {
-      getAll() { return request.cookies.getAll(); },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        supabaseResponse = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
-        );
-      },
-    },
-  });
-
-  // getSession reads from cookie — no network round-trip
-  const { data: { session } } = await supabase.auth.getSession();
-
-  if (!session) {
+  const token = request.cookies.get(COOKIE_NAME)?.value;
+  if (!token) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = '/login';
     redirectUrl.searchParams.set('next', pathname);
     return NextResponse.redirect(redirectUrl);
   }
 
-  return supabaseResponse;
+  try {
+    jwt.verify(token, JWT_SECRET);
+  } catch {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = '/login';
+    redirectUrl.searchParams.set('next', pathname);
+    return NextResponse.redirect(redirectUrl);
+  }
+
+  return NextResponse.next({ request });
 }
 
 export const config = {
