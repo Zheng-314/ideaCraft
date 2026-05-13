@@ -28,7 +28,7 @@ function SignupForm() {
     const data = await res.json();
 
     if (res.ok) {
-      router.push(next);
+      window.location.href = next;
     } else {
       setError(data.message || '注册失败');
       setLoading(false);

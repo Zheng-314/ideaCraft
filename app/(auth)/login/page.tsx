@@ -28,7 +28,7 @@ function LoginForm() {
     const data = await res.json();
 
     if (res.ok) {
-      router.push(next);
+      window.location.href = next;
     } else {
       setError(data.message || '登录失败');
       setLoading(false);

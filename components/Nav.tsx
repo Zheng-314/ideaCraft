@@ -33,11 +33,11 @@ export function Nav({ activePath }: NavProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    if (cachedUser !== undefined) {
-      setUser(cachedUser);
-      return;
-    }
     fetchUser().then(() => setUser(cachedUser ?? null));
+    // Also refetch on window focus (catches login redirects)
+    const onFocus = () => { fetchUser().then(() => setUser(cachedUser ?? null)); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   async function handleSignOut() {
