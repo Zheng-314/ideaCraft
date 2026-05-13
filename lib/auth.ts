@@ -32,7 +32,7 @@ export async function setSessionCookie(userId: string): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, createToken(userId), {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: false,
     sameSite: 'strict',
     maxAge: MAX_AGE,
     path: '/',
