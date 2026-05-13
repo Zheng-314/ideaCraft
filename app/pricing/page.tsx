@@ -27,8 +27,11 @@ export default function PricingPage() {
   }, []);
 
   async function handleUpgrade() {
-    // Stripe checkout temporarily disabled — payment integration pending
-    router.push('/login?next=/pricing');
+    if (!user) {
+      router.push('/login?next=/pricing');
+      return;
+    }
+    alert('微信支付即将上线，敬请期待！');
   }
 
   const isPro = !loading && user?.subscription === 'pro';
