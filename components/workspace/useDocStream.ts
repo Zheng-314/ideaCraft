@@ -74,9 +74,9 @@ export function useDocStream() {
 
       let result = await streamOnce(ideaId, docType);
 
-      // Auto-retry once after 3 seconds on failure
+      // Auto-retry once after 5 seconds on failure
       if (!result.ok) {
-        await new Promise(r => setTimeout(r, 3000));
+        await new Promise(r => setTimeout(r, 5000));
         result = await streamOnce(ideaId, docType);
       }
 

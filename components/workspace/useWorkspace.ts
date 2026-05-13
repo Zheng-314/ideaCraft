@@ -47,7 +47,7 @@ export function useWorkspace(ideaId: string, ideaText: string, exampleDocs?: Rec
           setTimeout(async () => {
             await streamDoc(ideaId, doc.id, i + 1, DOC_SCHEMA.length);
             resolve();
-          }, (i + 1) * 1200);
+          }, (i + 1) * 3000);
         })
       );
 
