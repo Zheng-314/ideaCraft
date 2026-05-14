@@ -76,14 +76,26 @@ export async function GET() {
   const ideas = await prisma.idea.findMany({
     where: { userId },
     orderBy: { createdAt: 'desc' },
-    include: { documents: true },
+    select: {
+      id: true,
+      content: true,
+      title: true,
+      status: true,
+      isPublic: true,
+      shareToken: true,
+      createdAt: true,
+      updatedAt: true,
+      documents: {
+        select: { docType: true, status: true },
+      },
+    },
   });
 
   // Shape documents as Record for client compatibility
   const shaped = ideas.map(idea => ({
     ...idea,
     documents: Object.fromEntries(
-      idea.documents.map(d => [d.docType, { docType: d.docType, content: d.content, status: d.status }])
+      idea.documents.map(d => [d.docType, { docType: d.docType, status: d.status }])
     ),
     createdAt: idea.createdAt.toISOString(),
   }));

@@ -3,7 +3,17 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore } from '@/store/workspace';
-import { ProductConsole } from '@/components/console/ProductConsole';
+import dynamic from 'next/dynamic';
+
+const ProductConsole = dynamic(() => import('@/components/console/ProductConsole').then(m => ({ default: m.ProductConsole })), {
+  loading: () => (
+    <div style={{ minHeight: '100vh', background: '#07080f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 12, color: 'rgba(255,255,255,.3)', letterSpacing: '.1em' }}>
+        LOADING...
+      </div>
+    </div>
+  ),
+});
 
 export default function ConsolePage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();

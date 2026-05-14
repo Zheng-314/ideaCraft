@@ -2,13 +2,15 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { Nav } from '@/components/Nav';
-import LandingExamples from '@/components/landing/LandingExamples';
+import dynamic from 'next/dynamic';
 import HowItWorks from '@/components/landing/HowItWorks';
 
+const LandingExamples = dynamic(() => import('@/components/landing/LandingExamples'), {
+  loading: () => <div style={{ height: 400 }} />,
+});
+
 const DEMO_IDEA = '一个帮助 vibe coders 在写代码前先分析需求的 AI 工具——用户输入想法，AI 生成完整的需求文档、市场分析和技术方案';
-const SPRING_STAGGER = { type: 'spring', stiffness: 260, damping: 28 } as const;
 
 export default function LandingPage() {
   const [idea, setIdea] = useState('');
@@ -35,12 +37,10 @@ export default function LandingPage() {
       return;
     }
 
-    // Check if user is logged in
     const userRes = await fetch('/api/auth/user');
     const userData = await userRes.json();
 
     if (userData.user) {
-      // Logged in: original flow
       const res = await fetch('/api/ideas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -53,7 +53,6 @@ export default function LandingPage() {
       const data = await res.json();
       router.push(`/workspace/${data.id}`);
     } else {
-      // Anonymous: generate temp ID, store in sessionStorage
       const tempId = 'anon_' + Date.now().toString(36);
       sessionStorage.setItem(`anon_idea_${tempId}`, idea);
       router.push(`/workspace/${tempId}`);
@@ -68,36 +67,20 @@ export default function LandingPage() {
         <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px)', backgroundSize: '60px 60px', opacity: 0.6, pointerEvents: 'none' }} />
 
         <div style={{ maxWidth: 680, width: '100%', position: 'relative', zIndex: 1 }}>
-          <motion.div
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ ...SPRING_STAGGER, delay: 0 }}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px', border: '1px solid var(--border2)', borderRadius: 20, fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text2)', marginBottom: 32, letterSpacing: '0.05em' }}
-          >
+          <div className="fade-in-up" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px', border: '1px solid var(--border2)', borderRadius: 20, fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text2)', marginBottom: 32, letterSpacing: '0.05em' }}>
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)', display: 'inline-block', animation: 'pulse-dot 2s infinite' }} />
             AI 想法分析引擎 · Beta
-          </motion.div>
+          </div>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ ...SPRING_STAGGER, delay: 0.06 }}
-            style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(36px, 6vw, 64px)', lineHeight: 1.1, letterSpacing: '-1px', marginBottom: 16 }}
-          >
+          <h1 className="fade-in-up" style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(36px, 6vw, 64px)', lineHeight: 1.1, letterSpacing: '-1px', marginBottom: 16 }}>
             先想清楚，<br /><em style={{ fontStyle: 'italic', color: 'var(--accent)' }}>再写代码</em>
-          </motion.h1>
+          </h1>
 
-          <motion.p
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ ...SPRING_STAGGER, delay: 0.12 }}
-            style={{ fontSize: 16, color: 'var(--text2)', marginBottom: 48, maxWidth: 520, lineHeight: 1.7 }}
-          >
+          <p className="fade-in-up" style={{ fontSize: 16, color: 'var(--text2)', marginBottom: 48, maxWidth: 520, lineHeight: 1.7 }}>
             把你的产品想法告诉 IdeaCraft，我们会生成一份完整的专业分析报告——需求、市场、用户、技术、商业化，一次搞定。
-          </motion.p>
+          </p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ ...SPRING_STAGGER, delay: 0.18 }}
-            style={{ background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 8, overflow: 'hidden' }}
-          >
+          <div className="fade-in-up" style={{ background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 8, overflow: 'hidden' }}>
             <textarea
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
@@ -117,32 +100,24 @@ export default function LandingPage() {
                 {loading ? '分析中...' : '开始分析 →'}
               </button>
             </div>
-          </motion.div>
+          </div>
 
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            style={{ marginTop: 20, fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}
-          >
+          <p className="fade-in-up" style={{ marginTop: 20, fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}>
             已有 1,200+ 位独立开发者使用 IdeaCraft
-          </motion.p>
+          </p>
 
           {error && (
-            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ fontSize: 13, color: 'var(--red)', marginTop: 12, paddingLeft: 4 }}>
+            <p style={{ fontSize: 13, color: 'var(--red)', marginTop: 12, paddingLeft: 4 }}>
               ⚠ {error}
-            </motion.p>
+            </p>
           )}
 
-          <motion.p
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}
-            style={{ marginTop: 16, fontSize: 12, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}
-          >
+          <p className="fade-in-up" style={{ marginTop: 16, fontSize: 12, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}>
             没有想法？{' '}
             <button onClick={() => setIdea(DEMO_IDEA)} style={{ fontSize: 12, color: 'var(--accent)', textDecoration: 'underline', textUnderlineOffset: 3, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-body)' }}>
               加载演示想法
             </button>
-          </motion.p>
+          </p>
         </div>
       </section>
 

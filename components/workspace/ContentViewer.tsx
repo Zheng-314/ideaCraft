@@ -39,7 +39,8 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, is
   const aiBriefData = useMemo<AIBriefData | null>(() => {
     if (!isOverview || docStates.overview?.status !== 'done' || !docStates.overview?.content) return null;
     try {
-      const data = JSON.parse(docStates.overview.content);
+      const cleaned = docStates.overview.content.replace(/```json|```/g, '').trim();
+      const data = JSON.parse(cleaned);
       if (data.score && data.verdict && data.summaryLine) return data;
       return null;
     } catch {
@@ -144,7 +145,7 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, is
           )}
 
           {/* ── 报告文档页 ── */}
-          {activeDoc && docStates[activeDoc.id]?.status === 'done' && docStates[activeDoc.id]?.content && (
+          {!isOverview && activeDoc && docStates[activeDoc.id]?.status === 'done' && docStates[activeDoc.id]?.content && (
             <div style={{ padding: '40px 48px 80px', maxWidth: 760 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                 <div style={{ width: 10, height: 10, borderRadius: '50%', background: activeDoc.color }} />

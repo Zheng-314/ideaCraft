@@ -5,6 +5,9 @@ import { getSessionUserId } from '@/lib/auth';
 import { DOC_PROMPTS, SYSTEM_PROMPT } from '@/lib/deepseek/prompts';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
+const MAX_RETRIES = 3;
+const RETRY_DELAYS = [2000, 5000, 10000]; // 2s, 5s, 10s
+const API_TIMEOUT_MS = 120000; // 2 minutes
 
 function extractDelta(data: string) {
   try {
@@ -13,6 +16,55 @@ function extractDelta(data: string) {
     return '';
   }
 }
+
+async function callDeepSeek(messages: Array<{ role: string; content: string }>, attempt = 0): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(DEEPSEEK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages,
+        stream: true,
+        max_tokens: 3000,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      const err = new Error(`DeepSeek ${res.status}: ${errBody.slice(0, 200)}`);
+      (err as any).status = res.status;
+      throw err;
+    }
+
+    return res;
+  } catch (err) {
+    clearTimeout(timeout);
+    const status = (err as any).status;
+    const isRetryable = !status || status >= 500 || status === 429 || (err as Error).name === 'AbortError';
+
+    if (isRetryable && attempt < MAX_RETRIES) {
+      const delay = RETRY_DELAYS[attempt];
+      console.warn(`[stream] DeepSeek retry ${attempt + 1}/${MAX_RETRIES} after ${delay}ms. Reason: ${(err as Error).message}`);
+      await new Promise(r => setTimeout(r, delay));
+      return callDeepSeek(messages, attempt + 1);
+    }
+
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+// Vercel serverless function needs longer timeout for AI streaming
+export const maxDuration = 300;
 
 export async function POST(request: NextRequest) {
   const userId = await getSessionUserId();
@@ -52,27 +104,10 @@ export async function POST(request: NextRequest) {
       }
 
       try {
-        const deepseekRes = await fetch(DEEPSEEK_API_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
-          },
-          body: JSON.stringify({
-            model: 'deepseek-chat',
-            messages: [
-              { role: 'system', content: SYSTEM_PROMPT },
-              { role: 'user', content: `${prompt}\n\nProduct idea:\n${idea.content.slice(0, 2000)}` },
-            ],
-            stream: true,
-            max_tokens: 3000,
-          }),
-        });
-
-        if (!deepseekRes.ok) {
-          const errBody = await deepseekRes.text().catch(() => '');
-          throw new Error(`DeepSeek ${deepseekRes.status}: ${errBody.slice(0, 120)}`);
-        }
+        const deepseekRes = await callDeepSeek([
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: `${prompt}\n\nProduct idea:\n${idea.content.slice(0, 2000)}` },
+        ]);
 
         const reader = deepseekRes.body?.getReader();
         if (!reader) throw new Error('DeepSeek response body is empty');
@@ -121,6 +156,7 @@ export async function POST(request: NextRequest) {
         safeEnqueue('data: [DONE]\n\n');
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unknown error';
+        console.error(`[stream] ${docType} failed for idea ${ideaId}: ${msg}`);
 
         if (clientDisconnected) {
           if (fullContent) {

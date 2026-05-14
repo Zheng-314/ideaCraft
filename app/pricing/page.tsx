@@ -34,6 +34,14 @@ export default function PricingPage() {
     alert('微信支付即将上线，敬请期待！');
   }
 
+  function handleFreeStart() {
+    if (user) {
+      router.push('/');
+    } else {
+      router.push('/signup');
+    }
+  }
+
   const isPro = !loading && user?.subscription === 'pro';
 
   return (
@@ -62,9 +70,9 @@ export default function PricingPage() {
                   </li>
                 ))}
               </ul>
-              <a href="/signup" style={{ display: 'block', textAlign: 'center', padding: '11px', border: '1px solid var(--border2)', color: 'var(--text)', borderRadius: 6, fontSize: 14, fontWeight: 500, textDecoration: 'none' }}>
+              <button onClick={handleFreeStart} style={{ display: 'block', width: '100%', textAlign: 'center', padding: '11px', border: '1px solid var(--border2)', color: 'var(--text)', borderRadius: 6, fontSize: 14, fontWeight: 500, cursor: 'pointer', background: 'transparent', fontFamily: 'var(--font-body)' }}>
                 免费开始
-              </a>
+              </button>
             </div>
 
             {/* Pro */}
