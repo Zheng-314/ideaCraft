@@ -15,10 +15,11 @@ interface DocListItemProps {
   isEdited?: boolean;
   index: number;
   onClick: () => void;
+  onRetry?: () => void;
 }
 
 export function DocListItem({
-  num, title, subtitle, color, status, isActive, isClickable, isEdited, index, onClick,
+  num, title, subtitle, color, status, isActive, isClickable, isEdited, index, onClick, onRetry,
 }: DocListItemProps) {
   return (
     <motion.div
@@ -73,7 +74,23 @@ export function DocListItem({
               }} />
               生成中...
             </>
-          ) : status === 'error' ? '生成失败' : subtitle}
+          ) : status === 'error' ? (
+            <span style={{ color: 'var(--red)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              生成失败
+              {onRetry && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onRetry(); }}
+                  style={{
+                    fontSize: 10, color: 'var(--accent)', background: 'none',
+                    border: 'none', cursor: 'pointer', padding: 0,
+                    fontFamily: 'var(--font-body)', textDecoration: 'underline',
+                  }}
+                >
+                  重试
+                </button>
+              )}
+            </span>
+          ) : subtitle}
         </div>
       </div>
 

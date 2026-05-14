@@ -9,9 +9,10 @@ interface DocListProps {
   docStates: Record<string, DocState>;
   activeDocId: string | null;
   onSelect: (docId: string) => void;
+  onRetry?: (docId: string) => void;
 }
 
-export function DocList({ docStates, activeDocId, onSelect }: DocListProps) {
+export function DocList({ docStates, activeDocId, onSelect, onRetry }: DocListProps) {
   const editedDocs = useWorkspaceStore((s) => s.editedDocs);
 
   return (
@@ -29,10 +30,11 @@ export function DocList({ docStates, activeDocId, onSelect }: DocListProps) {
             color={doc.color}
             status={state.status as 'pending' | 'generating' | 'done' | 'error'}
             isActive={activeDocId === doc.id}
-            isClickable={state.status === 'done'}
+            isClickable={state.status === 'done' || state.status === 'error'}
             isEdited={!isOverview && !!editedDocs[doc.id]}
             index={i}
             onClick={() => onSelect(doc.id)}
+            onRetry={state.status === 'error' && onRetry ? () => onRetry(doc.id) : undefined}
           />
         );
       })}

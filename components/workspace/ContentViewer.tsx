@@ -129,7 +129,7 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, is
               </h1>
               <div style={{ padding: 20, background: 'rgba(190,58,58,0.06)', borderRadius: 8, border: '1px solid rgba(190,58,58,0.2)', marginTop: 20 }}>
                 <p style={{ fontSize: 14, color: 'var(--red)', marginBottom: 12 }}>
-                  生成失败：{docStates[activeDoc.id].errorMsg || '未知错误'}
+                  {docStates[activeDoc.id].errorMsg || '生成失败，请重试'}
                 </p>
                 {onRetry && (
                   <button onClick={() => onRetry(activeDoc.id)} style={{

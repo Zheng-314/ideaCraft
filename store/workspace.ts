@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DocStatus } from '@/types/idealens';
+import { localizeError } from '@/lib/utils/errors';
 
 export interface DocState {
   status: DocStatus;
@@ -95,7 +96,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         set((s) => ({
           docStates: {
             ...s.docStates,
-            [docId]: { status: 'error', content: null, errorMsg },
+            [docId]: { status: 'error', content: null, errorMsg: localizeError(errorMsg) },
           },
         })),
 

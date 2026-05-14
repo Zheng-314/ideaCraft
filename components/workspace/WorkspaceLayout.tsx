@@ -26,20 +26,38 @@ const TIPS = [
   '正在调用 DeepSeek 深度分析，请稍候...',
 ];
 
-function GeneratingTip() {
-  const [index, setIndex] = useState(0);
+const DOC_TIPS: Record<string, string[]> = {
+  overview: ['正在生成产品总览，评估核心价值...', 'AI 正在给你的想法打分...'],
+  insight: ['正在深入分析用户需求和市场机会...', '洞察报告正在生成中...'],
+  business: ['正在拆解商业模式和竞品格局...', '商业化路径分析进行中...'],
+  tech: ['正在设计技术架构和实现方案...', '技术可行性评估进行中...'],
+  finance: ['正在计算用户增长和营收预测...', '财务模型正在跑数字...'],
+};
+
+function GeneratingTip({ docStates }: { docStates: Record<string, { status: string }> }) {
+  const [tipIndex, setTipIndex] = useState(0);
   const [visible, setVisible] = useState(true);
+
+  // Find which doc is currently generating
+  const generatingDocId = Object.entries(docStates).find(([, s]) => s.status === 'generating')?.[0];
+  const docSpecificTips = generatingDocId ? DOC_TIPS[generatingDocId] : null;
+
+  // Pool of messages: doc-specific tips first, then general tips
+  const pool = docSpecificTips ? [...docSpecificTips, ...TIPS.slice(0, 3)] : TIPS;
 
   useEffect(() => {
     const interval = setInterval(() => {
       setVisible(false);
       setTimeout(() => {
-        setIndex(i => (i + 1) % TIPS.length);
+        setTipIndex(i => (i + 1) % pool.length);
         setVisible(true);
       }, 400);
-    }, 4000);
+    }, 3500);
     return () => clearInterval(interval);
-  }, []);
+  }, [pool.length]);
+
+  const doneCount = Object.values(docStates).filter(d => d.status === 'done').length;
+  const generatingDoc = generatingDocId ? DOC_SCHEMA.find(d => d.id === generatingDocId) : null;
 
   return (
     <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>
@@ -50,14 +68,14 @@ function GeneratingTip() {
           borderRadius: '50%', animation: 'spin-ring 0.8s linear infinite', flexShrink: 0,
         }} />
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--accent)', letterSpacing: '0.08em' }}>
-          AI 分析中
+          {generatingDoc ? `正在生成：${generatingDoc.title}` : `AI 分析中 (${doneCount}/5)`}
         </span>
       </div>
       <p style={{
         fontSize: 11, color: 'var(--muted)', lineHeight: 1.55,
         opacity: visible ? 1 : 0, transition: 'opacity 0.4s ease', minHeight: 28,
       }}>
-        {TIPS[index]}
+        {pool[tipIndex]}
       </p>
     </div>
   );
@@ -227,6 +245,10 @@ export function WorkspaceLayout({ ideaId, ideaText, exampleDocs }: WorkspaceLayo
             docStates={docStates}
             activeDocId={activeDocId}
             onSelect={handleSelectDoc}
+            onRetry={(docId) => {
+              const index = DOC_SCHEMA.findIndex(d => d.id === docId);
+              if (index >= 0) streamDoc(ideaId, docId, index, DOC_SCHEMA.length);
+            }}
           />
 
           {/* Spacer pushes footer to bottom */}
@@ -267,7 +289,7 @@ export function WorkspaceLayout({ ideaId, ideaText, exampleDocs }: WorkspaceLayo
           )}
 
           {/* Footer — generating */}
-          {isGenerating && <GeneratingTip />}
+          {isGenerating && <GeneratingTip docStates={docStates} />}
 
           {/* Footer — has errors but not generating */}
           {!isGenerating && !isComplete && hasErrors && (
