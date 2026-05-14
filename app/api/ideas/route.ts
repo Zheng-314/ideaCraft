@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
   }
 
   const used = isNewMonth ? 0 : user.analysesThisMonth;
-  const limit = user.plan === 'pro' ? Infinity : FREE_MONTHLY_LIMIT;
+  const limit = Infinity;
 
   if (used >= limit) {
     return NextResponse.json(
