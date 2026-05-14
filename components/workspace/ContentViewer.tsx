@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { DOC_SCHEMA } from '@/lib/schemas/docs';
 // import { DocReader } from './DocReader';
@@ -61,29 +61,14 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, is
         >
           {!activeDocId && <EmptyState />}
 
-          {/* ── 总览页：生成中 ── */}
-          {isOverview && docStates.overview?.status === 'generating' && (
-            <div style={{ padding: '40px 48px 80px', maxWidth: 760 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent)', animation: 'pulse-dot 1.5s ease-in-out infinite' }} />
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)', letterSpacing: '0.08em' }}>
-                  文档 00
-                </span>
-              </div>
-              <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, letterSpacing: '-0.5px', marginBottom: 20 }}>
-                产品总览
-              </h1>
-              <div style={{ padding: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-                <div style={{
-                  width: 28, height: 28,
-                  border: '2.5px solid var(--border)', borderTopColor: 'var(--accent)',
-                  borderRadius: '50%', animation: 'spin-ring 0.8s linear infinite',
-                }} />
-                <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, textAlign: 'center' }}>
-                  AI 正在评估你的产品想法...
-                </p>
-              </div>
-            </div>
+          {/* ── 任意文档：生成中 ── */}
+          {activeDoc && docStates[activeDoc.id]?.status === 'generating' && (
+            <DocGeneratingState doc={activeDoc} />
+          )}
+
+          {/* ── 无选中文档但有文档在生成 ── */}
+          {!activeDocId && Object.entries(docStates).some(([, s]) => s.status === 'generating') && (
+            <WaitingState docStates={docStates} />
           )}
 
           {/* ── 总览页：内容 ── */}
@@ -319,4 +304,109 @@ function BriefSection({ label, labelColor, accent, border, children }: {
       {children}
     </div>
   );
+}
+
+// ── Generating States ──────────────────────────────────────────────────────────
+
+const DOC_TIPS: Record<string, string[]> = {
+  overview: ['正在评估产品核心价值...', 'AI 正在给你的想法打分...', '分析需求匹配度中...'],
+  insight: ['正在深入分析用户需求...', '挖掘市场机会中...', '评估需求真实性...'],
+  business: ['正在拆解商业模式...', '分析竞品格局中...', '评估盈利路径...'],
+  tech: ['正在设计技术架构...', '评估技术可行性中...', '规划实现路径...'],
+  finance: ['正在计算营收预测...', '构建财务模型中...', '评估盈亏平衡点...'],
+};
+
+function RotatingTips({ docId, color }: { docId: string; color: string }) {
+  const [index, setIndex] = useState(0);
+  const [visible, setVisible] = useState(true);
+  const tips = DOC_TIPS[docId] || ['AI 正在深度分析中...'];
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => { setIndex(i => (i + 1) % tips.length); setVisible(true); }, 300);
+    }, 2200);
+    return () => clearInterval(interval);
+  }, [tips.length]);
+
+  return (
+    <p style={{
+      fontSize: 13, color: 'var(--text2)', lineHeight: 1.6, textAlign: 'center',
+      opacity: visible ? 1 : 0, transition: 'opacity 0.3s ease', minHeight: 24,
+    }}>
+      {tips[index]}
+    </p>
+  );
+}
+
+function DocGeneratingState({ doc }: { doc: { id: string; num: string; title: string; color: string } }) {
+  return (
+    <div style={{ padding: '40px 48px 80px', maxWidth: 760 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+        <div style={{ width: 10, height: 10, borderRadius: '50%', background: doc.color, animation: 'pulse-dot 1.5s ease-in-out infinite' }} />
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)', letterSpacing: '0.08em' }}>
+          报告 {doc.num}
+        </span>
+      </div>
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, letterSpacing: '-0.5px', marginBottom: 28 }}>
+        {doc.title}
+      </h1>
+
+      {/* Cool animated loading */}
+      <div style={{ padding: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+        {/* Triple ring spinner */}
+        <div style={{ position: 'relative', width: 64, height: 64 }}>
+          <div style={{
+            position: 'absolute', inset: 0,
+            border: '2px solid var(--border)',
+            borderTopColor: doc.color,
+            borderRadius: '50%', animation: 'spin-ring 1s linear infinite',
+          }} />
+          <div style={{
+            position: 'absolute', inset: 8,
+            border: '1.5px solid transparent',
+            borderBottomColor: doc.color,
+            borderRadius: '50%', animation: 'spin-ring 1.4s linear infinite reverse',
+          }} />
+          <div style={{
+            position: 'absolute', inset: 16,
+            border: '1.5px solid transparent',
+            borderRightColor: doc.color,
+            borderRadius: '50%', animation: 'spin-ring 1.8s linear infinite',
+            opacity: 0.5,
+          }} />
+          <div style={{
+            position: 'absolute', top: '50%', left: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: 6, height: 6, borderRadius: '50%',
+            background: doc.color,
+            animation: 'pulse-dot 1.5s ease-in-out infinite',
+          }} />
+        </div>
+
+        <RotatingTips docId={doc.id} color={doc.color} />
+
+        <div style={{
+          display: 'flex', gap: 6, marginTop: 8,
+        }}>
+          {[0, 1, 2].map(i => (
+            <div key={i} style={{
+              width: 4, height: 4, borderRadius: '50%',
+              background: doc.color, opacity: 0.4,
+              animation: `pulse-dot 1.2s ease-in-out ${i * 0.2}s infinite`,
+            }} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WaitingState({ docStates }: { docStates: Record<string, { status: string }> }) {
+  const generatingDoc = Object.entries(docStates).find(([, s]) => s.status === 'generating');
+  const docId = generatingDoc?.[0] ?? 'overview';
+  const doc = DOC_SCHEMA.find(d => d.id === docId);
+
+  if (!doc) return null;
+  return <DocGeneratingState doc={doc} />;
 }

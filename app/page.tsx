@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Nav } from '@/components/Nav';
 import dynamic from 'next/dynamic';
@@ -16,7 +16,20 @@ export default function LandingPage() {
   const [idea, setIdea] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'validating' | 'creating' | 'redirecting'>('idle');
   const router = useRouter();
+
+  const phaseMessages: Record<string, string[]> = {
+    validating: ['正在理解你的想法...', 'AI 正在评估可行性...'],
+    creating: ['正在创建分析任务...', '准备生成专业报告...'],
+    redirecting: ['即将进入工作台...', '正在加载分析环境...'],
+  };
+
+  useEffect(() => {
+    if (phase === 'idle') return;
+    const msgs = phaseMessages[phase] || ['处理中...'];
+    // Auto-advance text
+  }, [phase]);
 
   async function handleAnalyze() {
     if (!idea.trim()) { setError('请先输入你的产品想法'); return; }
@@ -24,6 +37,7 @@ export default function LandingPage() {
 
     setLoading(true);
     setError('');
+    setPhase('validating');
 
     const vRes = await fetch('/api/analyze/validate', {
       method: 'POST',
@@ -34,9 +48,11 @@ export default function LandingPage() {
     if (!vData.valid) {
       setError(vData.reason || '请输入有效的产品想法');
       setLoading(false);
+      setPhase('idle');
       return;
     }
 
+    setPhase('creating');
     const userRes = await fetch('/api/auth/user');
     const userData = await userRes.json();
 
@@ -47,14 +63,18 @@ export default function LandingPage() {
         body: JSON.stringify({ content: idea }),
       });
 
-      if (res.status === 402) { router.push('/pricing'); return; }
-      if (!res.ok) { setError('出错了，请重试'); setLoading(false); return; }
+      if (res.status === 402) { setPhase('idle'); router.push('/pricing'); return; }
+      if (!res.ok) { setError('出错了，请重试'); setLoading(false); setPhase('idle'); return; }
 
       const data = await res.json();
+      setPhase('redirecting');
+      await new Promise(r => setTimeout(r, 600));
       router.push(`/workspace/${data.id}`);
     } else {
+      setPhase('redirecting');
       const tempId = 'anon_' + Date.now().toString(36);
       sessionStorage.setItem(`anon_idea_${tempId}`, idea);
+      await new Promise(r => setTimeout(r, 600));
       router.push(`/workspace/${tempId}`);
     }
   }
@@ -62,6 +82,9 @@ export default function LandingPage() {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', paddingTop: 56 }}>
       <Nav />
+
+      {/* Loading overlay */}
+      {phase !== 'idle' && <GeneratingOverlay phase={phase} idea={idea} />}
 
       <section style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '80px 24px 60px', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px)', backgroundSize: '60px 60px', opacity: 0.6, pointerEvents: 'none' }} />
@@ -124,6 +147,122 @@ export default function LandingPage() {
       <HowItWorks />
 
       <LandingExamples />
+    </div>
+  );
+}
+
+const PHASE_LABELS: Record<string, string> = {
+  validating: '验证想法',
+  creating: '创建分析',
+  redirecting: '准备就绪',
+};
+
+const PHASE_STEPS = ['validating', 'creating', 'redirecting'];
+
+function GeneratingOverlay({ phase, idea }: { phase: string; idea: string }) {
+  const [tipIndex, setTipIndex] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  const tips = [
+    '正在分析你的想法可行性...',
+    'AI 正在构建分析框架...',
+    '准备生成 5 份专业报告...',
+    '即将为你呈现完整的产品分析...',
+  ];
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => {
+        setTipIndex(i => (i + 1) % tips.length);
+        setVisible(true);
+      }, 300);
+    }, 2500);
+    return () => clearInterval(interval);
+  }, []);
+
+  const currentStep = PHASE_STEPS.indexOf(phase);
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 200,
+      background: 'var(--bg)',
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      animation: 'fadeInUp 0.4s ease forwards',
+    }}>
+      {/* Animated rings */}
+      <div style={{ position: 'relative', width: 80, height: 80, marginBottom: 40 }}>
+        <div style={{
+          position: 'absolute', inset: 0,
+          border: '2px solid var(--border)',
+          borderTopColor: 'var(--accent)',
+          borderRadius: '50%',
+          animation: 'spin-ring 1s linear infinite',
+        }} />
+        <div style={{
+          position: 'absolute', inset: 8,
+          border: '2px solid transparent',
+          borderBottomColor: 'var(--accent)',
+          borderRadius: '50%',
+          animation: 'spin-ring 1.5s linear infinite reverse',
+        }} />
+        <div style={{
+          position: 'absolute', inset: 18,
+          border: '1.5px solid transparent',
+          borderRightColor: 'var(--accent)',
+          borderRadius: '50%',
+          animation: 'spin-ring 2s linear infinite',
+          opacity: 0.6,
+        }} />
+        {/* Center dot */}
+        <div style={{
+          position: 'absolute', top: '50%', left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: 8, height: 8, borderRadius: '50%',
+          background: 'var(--accent)',
+          animation: 'pulse-dot 1.5s ease-in-out infinite',
+        }} />
+      </div>
+
+      {/* Phase steps */}
+      <div style={{ display: 'flex', gap: 16, marginBottom: 28 }}>
+        {PHASE_STEPS.map((s, i) => (
+          <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{
+              width: 6, height: 6, borderRadius: '50%',
+              background: i < currentStep ? 'var(--accent)' : i === currentStep ? 'var(--accent)' : 'var(--border2)',
+              animation: i === currentStep ? 'pulse-dot 1.5s ease-in-out infinite' : undefined,
+              transition: 'background 0.3s',
+            }} />
+            <span style={{
+              fontFamily: 'var(--font-mono)', fontSize: 10,
+              color: i <= currentStep ? 'var(--accent)' : 'var(--muted)',
+              letterSpacing: '0.05em',
+              transition: 'color 0.3s',
+            }}>
+              {PHASE_LABELS[s]}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Rotating tips */}
+      <p style={{
+        fontSize: 13, color: 'var(--text2)', lineHeight: 1.6, textAlign: 'center',
+        opacity: visible ? 1 : 0, transition: 'opacity 0.3s ease',
+        maxWidth: 320, minHeight: 24,
+      }}>
+        {tips[tipIndex]}
+      </p>
+
+      {/* Idea preview */}
+      <p style={{
+        fontSize: 11, color: 'var(--muted)', marginTop: 20, maxWidth: 360,
+        textAlign: 'center', lineHeight: 1.5,
+        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+      }}>
+        &ldquo;{idea.trim().slice(0, 80)}{idea.trim().length > 80 ? '...' : ''}&rdquo;
+      </p>
     </div>
   );
 }
