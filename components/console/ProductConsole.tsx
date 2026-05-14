@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { DOC_SCHEMA } from '@/lib/schemas/docs';
-import { buildProductBrief } from '@/lib/utils/decision-card';
+import { buildProductBrief, type ProductBriefData } from '@/lib/utils/decision-card';
 import { DocReader } from '@/components/workspace/DocReader';
 import type { DocState } from '@/store/workspace';
 
@@ -443,7 +443,11 @@ ${sections}</body></html>`;
                   .console-reader .risk-low{background:#dcfce7;color:#166534}
                 `}</style>
                 <div className="console-reader">
-                  <DocReader content={activeState.content} />
+                  {activeDocId === 'overview' ? (
+                    <OverviewBrief content={activeState.content} />
+                  ) : (
+                    <DocReader content={activeState.content} />
+                  )}
                 </div>
               </div>
 
@@ -505,6 +509,114 @@ ${sections}</body></html>`;
 
       </div>
     </>
+  );
+}
+
+// ── Overview Brief (parses AI JSON into styled view) ────────────────────────────
+
+function parseOverview(content: string): ProductBriefData | null {
+  try {
+    const cleaned = content.replace(/```json|```/g, '').trim();
+    const data = JSON.parse(cleaned);
+    if (data.score && data.verdict && data.summaryLine) return data;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function OverviewBrief({ content }: { content: string }) {
+  const brief = parseOverview(content);
+  if (!brief) return <DocReader content={content} />;
+
+  const vc = brief.verdict === 'GO' ? '#2d7a4f' : brief.verdict === 'MAYBE' ? '#c96a1a' : '#be3a3a';
+  const sigColor = { positive: '#2d7a4f', neutral: '#c96a1a', concern: '#be3a3a' } as const;
+  const circ = 2 * Math.PI * 34;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Score + verdict */}
+      <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
+        <div style={{ position: 'relative', width: 76, height: 76, flexShrink: 0 }}>
+          <svg viewBox="0 0 72 72" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+            <circle cx="36" cy="36" r="30" fill="none" stroke="#ede8e0" strokeWidth="5" />
+            <circle cx="36" cy="36" r="30" fill="none" stroke={vc} strokeWidth="5"
+              strokeDasharray={`${circ * brief.score / 100} ${circ}`} strokeLinecap="round" />
+          </svg>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: '#1a1408', lineHeight: 1 }}>{brief.score}</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: '#b8ae9f', marginTop: 1 }}>分</span>
+          </div>
+        </div>
+        <div style={{ flex: 1 }}>
+          <span style={{
+            display: 'inline-block', marginBottom: 8,
+            fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, letterSpacing: '.05em',
+            color: vc, background: `${vc}16`, padding: '3px 10px', borderRadius: 20,
+          }}>
+            {brief.verdict === 'GO' ? '✓ 值得做' : brief.verdict === 'MAYBE' ? '~ 谨慎推进' : '✕ 需重新聚焦'}
+          </span>
+          <p style={{ fontSize: 14, color: '#1a1408', lineHeight: 1.7, margin: '0 0 6px', fontWeight: 500 }}>
+            {brief.summaryLine}
+          </p>
+          <p style={{ fontSize: 12.5, color: '#6b5e44', lineHeight: 1.65, margin: 0 }}>
+            {brief.verdictReason}
+          </p>
+        </div>
+      </div>
+
+      {/* Highlights */}
+      {brief.highlights?.length > 0 && (
+        <div style={{ padding: '16px 18px', background: 'rgba(45,122,79,.05)', border: '1px solid rgba(45,122,79,.15)', borderRadius: 10 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: '#2d7a4f', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 10, fontWeight: 700 }}>最大的机会</div>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {brief.highlights.map((h, i) => (
+              <li key={i} style={{ display: 'flex', gap: 8, fontSize: 13, color: '#4a4030', lineHeight: 1.65 }}>
+                <span style={{ color: '#2d7a4f', fontWeight: 700, flexShrink: 0 }}>{i + 1}.</span>{h}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Risks */}
+      {brief.risks?.length > 0 && (
+        <div style={{ padding: '16px 18px', background: 'rgba(190,58,58,.04)', border: '1px solid rgba(190,58,58,.13)', borderRadius: 10 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: '#be3a3a', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 10, fontWeight: 700 }}>最大的挑战</div>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {brief.risks.map((r, i) => (
+              <li key={i} style={{ display: 'flex', gap: 8, fontSize: 13, color: '#4a4030', lineHeight: 1.65 }}>
+                <span style={{ color: '#be3a3a', fontWeight: 700, flexShrink: 0 }}>{i + 1}.</span>{r}
+              </li>
+            ))}
+          </ul>
+          {brief.firstAction && (
+            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(190,58,58,.12)' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: '#c4883a', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 6 }}>现在就该做的</div>
+              <p style={{ fontSize: 13, color: '#4a4030', lineHeight: 1.7, margin: 0, fontWeight: 500 }}>{brief.firstAction}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Dimensions */}
+      {brief.dimensions?.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          {brief.dimensions.map((d) => {
+            const c = sigColor[d.signal];
+            return (
+              <div key={d.num} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '10px 14px', borderRadius: 8, background: '#faf8f5', border: '1px solid rgba(0,0,0,.05)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, minWidth: 68 }}>
+                  <div style={{ width: 5, height: 5, borderRadius: '50%', flexShrink: 0, background: c }} />
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: c, letterSpacing: '.08em', textTransform: 'uppercase', fontWeight: 700 }}>{d.title}</span>
+                </div>
+                <p style={{ fontSize: 12.5, color: '#6b5e44', lineHeight: 1.6, margin: 0 }}>{d.assessment}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
