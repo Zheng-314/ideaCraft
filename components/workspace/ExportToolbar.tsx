@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import TurndownService from 'turndown';
 import { buildProductBrief } from '@/lib/utils/decision-card';
+import { useTrack } from '@/lib/analytics/useTrack';
 
 interface ExportToolbarProps {
   docStates: Record<string, { status: string; content: string | null }>;
@@ -11,6 +12,7 @@ interface ExportToolbarProps {
 }
 
 export function ExportToolbar({ docStates, editedDocs, ideaText }: ExportToolbarProps) {
+  const track = useTrack();
   function getContent(docId: string): string | null {
     return editedDocs[docId] || docStates[docId]?.content || null;
   }
@@ -148,6 +150,7 @@ ${sectionsHtml}
     a.download = 'IdeaCraft 分析报告.html';
     a.click();
     URL.revokeObjectURL(url);
+    track('export_html');
     showToast('HTML 已下载');
   }
 
@@ -199,6 +202,7 @@ ${sectionsHtml}
     a.download = 'IdeaCraft 分析报告.md';
     a.click();
     URL.revokeObjectURL(url);
+    track('export_markdown');
     showToast('Markdown 已下载');
   }
 

@@ -78,12 +78,26 @@ body {
   font-size: 14px;
   line-height: 1.65;
   min-height: 100vh;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 a { color: var(--accent); text-decoration: none; }
 button { cursor: pointer; font-family: var(--font-body); border: none; background: none; }
 textarea { font-family: var(--font-body); resize: none; }
 input, textarea { outline: none; }
+
+/* Re-enable text selection where users actually need it */
+input, textarea, [contenteditable="true"], .selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Allow text selection in doc content for copying reports */
+.doc-content {
+  -webkit-user-select: text;
+  user-select: text;
+}
 
 /* ── DOC CONTENT STYLES ─────────────────────────────────────────────────── */
 .doc-content {

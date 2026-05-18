@@ -2,8 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth';
-
-const FREE_MONTHLY_LIMIT = 3;
+import { track } from '@/lib/analytics/track';
 
 export async function POST(request: NextRequest) {
   const userId = await getSessionUserId();
@@ -21,38 +20,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: '描述太短了' }, { status: 400 });
   }
 
-  // Check quota
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  // Reset quota if new month
-  const now = new Date();
-  const resetAt = new Date(user.monthResetAt);
-  const isNewMonth = now.getFullYear() > resetAt.getFullYear() || now.getMonth() > resetAt.getMonth();
-
-  if (isNewMonth) {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { analysesThisMonth: 0, monthResetAt: now },
-    });
-  }
-
-  const used = isNewMonth ? 0 : user.analysesThisMonth;
-  const limit = Infinity;
-
-  if (used >= limit) {
-    return NextResponse.json(
-      {
-        error: 'quota_exceeded',
-        message: `本月免费分析额度已用完（${used}/${limit}）`,
-        used,
-        limit,
-      },
-      { status: 402 }
-    );
-  }
-
-  // Increment quota and create idea
   const idea = await prisma.idea.create({
     data: {
       userId,
@@ -61,12 +28,8 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: { analysesThisMonth: used + 1 },
-  });
-
-  return NextResponse.json({ id: idea.id, quota: { used: used + 1, limit } });
+  track({ name: 'idea_created', props: { ideaId: idea.id, contentLength: content.trim().length }, userId });
+  return NextResponse.json({ id: idea.id });
 }
 
 export async function GET() {

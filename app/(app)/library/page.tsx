@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Nav } from '@/components/Nav';
 import { LibraryGrid } from '@/components/library/LibraryGrid';
 import { useRouter } from 'next/navigation';
+import { useTrack } from '@/lib/analytics/useTrack';
 
 interface Idea {
   id: string;
@@ -17,7 +18,10 @@ interface Idea {
 
 export default function LibraryPage() {
   const router = useRouter();
+  const track = useTrack();
   const [ideas, setIdeas] = useState<Idea[]>([]);
+
+  useEffect(() => { track('page_view', { page: 'library' }); }, [track]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

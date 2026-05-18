@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { nanoid } from 'nanoid';
+import { track } from '@/lib/analytics/track';
 
 export async function POST(
   _request: NextRequest,
@@ -26,5 +27,6 @@ export async function POST(
     data: { isPublic: newPublic, shareToken },
   });
 
+  track({ name: 'report_publish', props: { ideaId: id, isPublic: newPublic }, userId });
   return NextResponse.json({ is_public: newPublic, share_token: shareToken });
 }

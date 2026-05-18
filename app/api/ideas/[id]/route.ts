@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth';
+import { track } from '@/lib/analytics/track';
 
 export async function GET(
   _request: NextRequest,
@@ -62,5 +63,6 @@ export async function DELETE(
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   await prisma.idea.deleteMany({ where: { id, userId } });
+  track({ name: 'idea_deleted', props: { ideaId: id }, userId });
   return NextResponse.json({ success: true });
 }

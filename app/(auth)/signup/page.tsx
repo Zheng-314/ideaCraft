@@ -19,18 +19,24 @@ function SignupForm() {
     setLoading(true);
     setError('');
 
-    const res = await fetch('/api/auth/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
+    try {
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
 
-    const data = await res.json();
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : {};
 
-    if (res.ok) {
-      window.location.href = next;
-    } else {
-      setError(data.message || '注册失败');
+      if (res.ok) {
+        window.location.href = next;
+      } else {
+        setError(data.message || '注册失败');
+        setLoading(false);
+      }
+    } catch {
+      setError('网络错误，请重试');
       setLoading(false);
     }
   }

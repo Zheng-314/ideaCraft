@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { getBetaToolEntitlements } from '@/lib/utils/entitlements';
+import { track } from '@/lib/analytics/track';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 
@@ -109,5 +110,6 @@ export async function POST(request: NextRequest) {
   }
 
   const result = await generateDevPrompt(idea.slice(0, 500));
+  track({ name: 'beta_prompt', userId });
   return NextResponse.json(result);
 }

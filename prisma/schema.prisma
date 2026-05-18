@@ -54,3 +54,16 @@ model Document {
   @@unique([ideaId, docType])
   @@index([ideaId])
 }
+
+model Event {
+  id        String   @id @default(cuid())
+  name      String
+  props     Json     @default("{}")
+  userId    String?
+  sessionId String?
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}

@@ -18,12 +18,12 @@ export function useWorkspace(ideaId: string, ideaText: string, exampleDocs?: Rec
     // Example data is injected by WorkspaceLayout — skip all streaming
     if (isExample) return;
 
-    // Already active workspace for this idea
-    if (store.ideaId === ideaId && (store.isGenerating || store.isComplete)) return;
+    // Already active workspace for this idea with same text
+    if (store.ideaId === ideaId && store.ideaText === ideaText && (store.isGenerating || store.isComplete)) return;
 
-    // Restore from saved state (navigating back from library)
+    // Restore from saved state only if text matches (navigating back from library)
     const saved = store.savedWorkspaces[ideaId];
-    if (saved) {
+    if (saved && saved.ideaText === ideaText) {
       store.restoreWorkspace(ideaId, saved);
       return;
     }

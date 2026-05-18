@@ -3,6 +3,7 @@
 import { Nav } from '@/components/Nav';
 import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
+import { useTrack } from '@/lib/analytics/useTrack';
 
 interface User {
   id: string;
@@ -12,7 +13,10 @@ interface User {
 
 export default function PricingPage() {
   const router = useRouter();
+  const track = useTrack();
   const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => { track('page_view', { page: 'pricing' }); }, [track]);
   const [loading, setLoading] = useState(true);
   const [upgrading, setUpgrading] = useState(false);
   const [upgradeError, setUpgradeError] = useState('');

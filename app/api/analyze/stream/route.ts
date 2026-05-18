@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth';
 import { DOC_PROMPTS, SYSTEM_PROMPT } from '@/lib/deepseek/prompts';
+import { track } from '@/lib/analytics/track';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const MAX_RETRIES = 3;
@@ -86,6 +87,8 @@ export async function POST(request: NextRequest) {
     create: { ideaId, docType, status: 'generating' },
   });
 
+  track({ name: 'analyze_start', props: { ideaId, docType }, userId });
+
   const encoder = new TextEncoder();
   let clientDisconnected = false;
 
@@ -113,6 +116,7 @@ export async function POST(request: NextRequest) {
         if (!reader) throw new Error('DeepSeek response body is empty');
 
         const decoder = new TextDecoder();
+        let tokensIn = 0, tokensOut = 0;
 
         while (true) {
           const { done, value } = await reader.read();
@@ -125,6 +129,16 @@ export async function POST(request: NextRequest) {
             if (!line.startsWith('data: ')) continue;
             const data = line.slice(6).trim();
             if (data === '[DONE]') continue;
+
+            // Capture usage from final chunk
+            try {
+              const parsed = JSON.parse(data);
+              if (parsed.usage) {
+                tokensIn = parsed.usage.prompt_tokens ?? 0;
+                tokensOut = parsed.usage.completion_tokens ?? 0;
+              }
+            } catch {}
+
             const delta = extractDelta(data);
             if (!delta) continue;
             fullContent += delta;
@@ -139,6 +153,9 @@ export async function POST(request: NextRequest) {
           where: { ideaId_docType: { ideaId, docType } },
           data: { content: fullContent, status: 'done' },
         });
+
+        // Track completion with token usage
+        track({ name: 'analyze_done', props: { ideaId, docType, tokensIn, tokensOut }, userId });
 
         // Check if all docs done
         const allDocs = await prisma.document.findMany({
@@ -157,6 +174,7 @@ export async function POST(request: NextRequest) {
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unknown error';
         console.error(`[stream] ${docType} failed for idea ${ideaId}: ${msg}`);
+        track({ name: 'analyze_error', props: { ideaId, docType, error: msg }, userId });
 
         if (clientDisconnected) {
           if (fullContent) {

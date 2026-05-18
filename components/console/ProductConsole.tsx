@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useRef, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { DOC_SCHEMA } from '@/lib/schemas/docs';
 import { buildProductBrief, type ProductBriefData } from '@/lib/utils/decision-card';
 import { DocReader } from '@/components/workspace/DocReader';
-import type { DocState } from '@/store/workspace';
+import { RefineChat } from '@/components/console/RefineChat';
+import { renderDiffHtml, type PendingChange } from '@/lib/utils/diff-highlight';
+import { useWorkspaceStore, type DocState } from '@/store/workspace';
 
 interface ProductConsoleProps {
   ideaId: string;
@@ -15,98 +16,161 @@ interface ProductConsoleProps {
   docStates: Record<string, DocState>;
 }
 
-// Pinwheel node colors are kept as raw hex because they are concatenated with
-// alpha suffixes (e.g. `${color}50`) for SVG gradient stops and box-shadow tints.
-// CSS variables can't be used inside template-string color expressions.
-// These should track --accent2/--doc2/--doc3/--doc4 in app/globals.css.
 const NODE_COLOR: Record<string, string> = {
-  insight:  '#c4873a', // = var(--accent2)
-  business: '#2563ab', // = var(--doc2)
-  tech:     '#2d7a4f', // = var(--doc3)
-  finance:  '#7c3acd', // = var(--doc4)
+  overview: '#a8722a',
+  insight:  '#c4873a',
+  business: '#2563ab',
+  tech:     '#2d7a4f',
+  finance:  '#7c3acd',
 };
-
-// Organic angles — slightly off 90° grid for a living, non-mechanical feel
-const ANGLES_DEG = [-87, 7, 93, 187];
-
-const CARD_W = 204;
-const CARD_H = 72;
-const HUB_R  = 62;
 
 function shortTitle(text: string, words = 7) {
   const w = text.trim().split(/\s+/);
   return w.slice(0, words).join(' ') + (w.length > words ? '…' : '');
 }
 
-// Subtle bezier curve from hub to node (pinwheel curvature)
-function curvePath(hx: number, hy: number, nx: number, ny: number): string {
-  const mx = (hx + nx) / 2;
-  const my = (hy + ny) / 2;
-  const dx = nx - hx; const dy = ny - hy;
-  const len = Math.sqrt(dx * dx + dy * dy) || 1;
-  const px = (dy / len) * 18;
-  const py = (-dx / len) * 18;
-  return `M ${hx.toFixed(1)} ${hy.toFixed(1)} Q ${(mx + px).toFixed(1)} ${(my + py).toFixed(1)} ${nx.toFixed(1)} ${ny.toFixed(1)}`;
+function charCount(html: string): number {
+  return html.replace(/<[^>]*>/g, '').replace(/\s+/g, '').length;
 }
+
+// ── Score Hero (overview) ──────────────────────────────────────────────────────
+
+function ScoreHero({ brief, ideaText }: { brief: ProductBriefData; ideaText: string }) {
+  const vc = brief.verdict === 'GO' ? '#2d7a4f' : brief.verdict === 'MAYBE' ? '#c96a1a' : '#be3a3a';
+  const circ = 2 * Math.PI * 42;
+  const verdictLabel = brief.verdict === 'GO' ? '值得做' : brief.verdict === 'MAYBE' ? '谨慎推进' : '需重新聚焦';
+  const verdictIcon = brief.verdict === 'GO' ? '✓' : brief.verdict === 'MAYBE' ? '~' : '✕';
+
+  return (
+    <div style={{ padding: '28px 32px 20px', borderBottom: '1px solid var(--border)' }}>
+      <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
+        <div style={{ position: 'relative', width: 90, height: 90, flexShrink: 0 }}>
+          <svg viewBox="0 0 100 100" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+            <circle cx="50" cy="50" r="42" fill="none" stroke="var(--border)" strokeWidth="4" />
+            <motion.circle cx="50" cy="50" r="42" fill="none" stroke={vc} strokeWidth="4"
+              strokeLinecap="round"
+              initial={{ strokeDasharray: `0 ${circ}` }}
+              animate={{ strokeDasharray: `${circ * brief.score / 100} ${circ}` }}
+              transition={{ duration: 1.2, delay: 0.1, ease: 'easeOut' }}
+              style={{ filter: `drop-shadow(0 0 4px ${vc}30)` }}
+            />
+          </svg>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 32, color: 'var(--text)', lineHeight: 1, letterSpacing: '-1px' }}>{brief.score}</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--muted)', marginTop: 2, letterSpacing: '.06em' }}>SCORE</span>
+          </div>
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <span style={{
+            display: 'inline-block', marginBottom: 8,
+            fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, letterSpacing: '.05em',
+            color: vc, background: `${vc}12`, padding: '3px 10px', borderRadius: 20,
+          }}>
+            {verdictIcon} {verdictLabel}
+          </span>
+          <p style={{ fontSize: 14, color: 'var(--text)', lineHeight: 1.7, margin: '0 0 4px', fontWeight: 500 }}>
+            {brief.summaryLine}
+          </p>
+          <p style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.6, margin: 0 }}>
+            {brief.verdictReason}
+          </p>
+          <p style={{
+            fontSize: 10, color: 'var(--muted)', marginTop: 8,
+            fontFamily: 'var(--font-mono)', letterSpacing: '.02em',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}>
+            &ldquo;{ideaText.trim().slice(0, 80)}{ideaText.trim().length > 80 ? '…' : ''}&rdquo;
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Insight Strip ──────────────────────────────────────────────────────────────
+
+function InsightStrip({ brief }: { brief: ProductBriefData }) {
+  if (!brief.highlights?.length && !brief.risks?.length) return null;
+  return (
+    <div style={{ display: 'flex', gap: 12, padding: '20px 32px' }}>
+      {brief.highlights?.length > 0 && (
+        <div style={{ flex: 1, padding: '14px 16px', background: 'var(--green-bg)', borderRadius: 8, border: '1px solid rgba(45,122,79,.12)' }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--green)', letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 700, marginBottom: 6 }}>最大机会</div>
+          {brief.highlights.slice(0, 2).map((h, i) => (
+            <p key={i} style={{ fontSize: 12, color: 'var(--text)', lineHeight: 1.6, margin: '0 0 3px' }}>
+              <span style={{ color: 'var(--green)', fontWeight: 700 }}>{i + 1}.</span> {h}
+            </p>
+          ))}
+        </div>
+      )}
+      {brief.risks?.length > 0 && (
+        <div style={{ flex: 1, padding: '14px 16px', background: 'var(--red-bg)', borderRadius: 8, border: '1px solid rgba(190,58,58,.1)' }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--red)', letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 700, marginBottom: 6 }}>最大挑战</div>
+          {brief.risks.slice(0, 2).map((r, i) => (
+            <p key={i} style={{ fontSize: 12, color: 'var(--text)', lineHeight: 1.6, margin: '0 0 3px' }}>
+              <span style={{ color: 'var(--red)', fontWeight: 700 }}>{i + 1}.</span> {r}
+            </p>
+          ))}
+          {brief.firstAction && (
+            <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(190,58,58,.1)' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--accent)', letterSpacing: '.08em', textTransform: 'uppercase', fontWeight: 600 }}>现在就该做的 → </span>
+              <span style={{ fontSize: 11, color: 'var(--text)', fontWeight: 500 }}>{brief.firstAction}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Reader CSS ─────────────────────────────────────────────────────────────────
+
+const READER_CSS = `
+  .console-reader h3{font-size:15px;font-weight:600;color:var(--text);margin:24px 0 8px;border-bottom:1px solid var(--border);padding-bottom:6px}
+  .console-reader h4{font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 6px}
+  .console-reader p{font-size:13.5px;color:var(--text2);line-height:1.78;margin:0 0 12px}
+  .console-reader ul,.console-reader ol{font-size:13.5px;color:var(--text2);line-height:1.75;padding-left:20px;margin:0 0 12px}
+  .console-reader li{margin-bottom:4px}
+  .console-reader table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
+  .console-reader th{color:var(--text2);font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:7px 12px;text-align:left;border-bottom:2px solid var(--border);font-weight:600;background:var(--surface2)}
+  .console-reader td{color:var(--text2);padding:7px 12px;border-bottom:1px solid var(--border);font-size:13px}
+  .console-reader tr:hover td{background:var(--surface2)}
+  .console-reader .highlight{background:var(--accent-dim);border-left:3px solid var(--accent);padding:10px 14px;margin:12px 0;border-radius:0 6px 6px 0;font-size:13px;color:var(--text);line-height:1.7}
+  .console-reader .tag{display:inline-block;background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:2px 7px;font-size:12px;margin:2px;color:var(--text2)}
+  .console-reader .risk-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+  .console-reader .risk-high{background:var(--red-bg);color:var(--red)}
+  .console-reader .risk-med{background:rgba(201,106,26,.1);color:#b45309}
+  .console-reader .risk-low{background:var(--green-bg);color:var(--green)}
+`;
+
+// ── Main Console ───────────────────────────────────────────────────────────────
 
 export function ProductConsole({ ideaId, ideaText, docStates }: ProductConsoleProps) {
   const router = useRouter();
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const nameRef   = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const setDocDone = useWorkspaceStore(s => s.setDocDone);
 
-  const [canvasSize, setCanvasSize]     = useState({ w: 0, h: 0 });
-  const [activeDocId, setActiveDocId]   = useState<string | null>(null);
-  const [hoveredDocId, setHoveredDocId] = useState<string | null>(null);
-  const [renaming, setRenaming]         = useState(false);
-  const [nameInput, setNameInput]       = useState('');
+  // Default to overview
+  const [activeDocId, setActiveDocId] = useState<string | null>('overview');
+  const [renaming, setRenaming] = useState(false);
+  const [nameInput, setNameInput] = useState('');
   const [currentTitle, setCurrentTitle] = useState<string | null>(null);
-  const [showDelete, setShowDelete]     = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
 
-  const doneCount  = Object.values(docStates).filter(d => d.status === 'done').length;
-  const allDone    = doneCount === DOC_SCHEMA.length;
+  const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
+  const [confirmResult, setConfirmResult] = useState<'confirmed' | 'cancelled' | null>(null);
+  const [justApplied, setJustApplied] = useState(false);
+
+  const doneCount = Object.values(docStates).filter(d => d.status === 'done').length;
+  const allDone = doneCount === DOC_SCHEMA.length;
   const displayTitle = currentTitle || shortTitle(ideaText);
-  const brief        = buildProductBrief(ideaText);
-  const scoreColor   = brief.verdict === 'GO' ? '#2d7a4f' : brief.verdict === 'MAYBE' ? '#c96a1a' : '#be3a3a';
+  const brief = buildProductBrief(ideaText);
+  const scoreColor = brief.verdict === 'GO' ? '#2d7a4f' : brief.verdict === 'MAYBE' ? '#c96a1a' : '#be3a3a';
+  const isGenerating = Object.values(docStates).some(d => d.status === 'generating');
 
-  useEffect(() => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) =>
-      setCanvasSize({ w: e.contentRect.width, h: e.contentRect.height })
-    );
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const ready = canvasSize.w > 0;
-
-  // Panel width — content reading area
-  const PANEL_W = Math.min(Math.round(canvasSize.w * 0.50), 660);
-
-  // RADIUS — sized to fit comfortably when star shifts left
-  const RADIUS = Math.min(
-    Math.round((canvasSize.w - PANEL_W) / 2 - CARD_W / 2 - 28),
-    Math.round(canvasSize.h * 0.34),
-    210
-  );
-
-  // Hub center (in canvas coords, not shifted)
-  const cx = canvasSize.w / 2;
-  const cy = canvasSize.h / 2;
-
-  // Star group shift: slides left to make room for content panel
-  const STAR_SHIFT_X = activeDocId ? -(PANEL_W / 2) : 0;
-
-  // Node positions relative to canvas (before shift — shift is applied via motion)
-  const nodes = DOC_SCHEMA.map((doc, i) => {
-    const rad = ANGLES_DEG[i] * (Math.PI / 180);
-    return {
-      ...doc,
-      x: cx + Math.cos(rad) * RADIUS,
-      y: cy + Math.sin(rad) * RADIUS,
-      angle: ANGLES_DEG[i],
-    };
-  });
+  const totalWords = Object.values(docStates)
+    .filter(d => d.status === 'done' && d.content)
+    .reduce((sum, d) => sum + (d.content?.replace(/<[^>]*>/g, '').length ?? 0), 0);
 
   const startRename = useCallback(() => {
     setNameInput(currentTitle || shortTitle(ideaText, 10));
@@ -134,7 +198,7 @@ export function ProductConsole({ ideaId, ideaText, docStates }: ProductConsolePr
   const handleExport = useCallback(() => {
     const sections = DOC_SCHEMA.map(doc => {
       const content = docStates[doc.id]?.content ?? '<p>暂无内容</p>';
-      const color   = NODE_COLOR[doc.id];
+      const color = NODE_COLOR[doc.id] || '#a8722a';
       return `<section style="margin-bottom:52px;padding-bottom:52px;border-bottom:1px solid #e8e4de">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
           <div style="width:3px;height:26px;border-radius:2px;background:${color}"></div>
@@ -156,484 +220,478 @@ th{font-size:10px;text-transform:uppercase;color:#8b7d6b}
 <p style="font-size:13px;color:#6b6456;margin:0">${ideaText}</p></header>
 ${sections}</body></html>`;
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
     a.href = url; a.download = `${displayTitle}.html`; a.click();
     URL.revokeObjectURL(url);
   }, [docStates, displayTitle, ideaText]);
 
-  const activeNode  = activeDocId ? nodes.find(n => n.id === activeDocId) : null;
+  const handlePreview = useCallback((change: PendingChange) => {
+    setPendingChange(change);
+    setActiveDocId(change.docId);
+  }, []);
+
+  const handleConfirmChange = useCallback(() => {
+    if (!pendingChange) return;
+    const content = docStates[pendingChange.docId]?.content;
+    if (content) {
+      const newContent = content.replace(pendingChange.original, pendingChange.replacement);
+      setDocDone(pendingChange.docId, newContent);
+    }
+    setPendingChange(null);
+    setConfirmResult('confirmed');
+    setJustApplied(true);
+    setTimeout(() => setJustApplied(false), 2000);
+  }, [pendingChange, docStates, setDocDone]);
+
+  const handleCancelChange = useCallback(() => {
+    setPendingChange(null);
+    setConfirmResult('cancelled');
+  }, []);
+
   const activeState = activeDocId ? docStates[activeDocId] : null;
+  const activeDocInfo = activeDocId ? DOC_SCHEMA.find(d => d.id === activeDocId) : null;
+  const isOverview = activeDocId === 'overview';
+
+  // Nav: prev/next in full DOC_SCHEMA (including overview)
+  const allDocs = DOC_SCHEMA;
+  const currentIdx = activeDocId ? allDocs.findIndex(d => d.id === activeDocId) : -1;
+  const prevDoc = currentIdx > 0 ? allDocs[currentIdx - 1] : null;
+  const nextDoc = currentIdx < allDocs.length - 1 ? allDocs[currentIdx + 1] : null;
 
   return (
     <>
       <style>{`
         @keyframes spin { from{transform:rotate(0)} to{transform:rotate(360deg)} }
-        @keyframes hub-breathe {
-          0%,100%{box-shadow:0 2px 28px rgba(196,136,58,.13),0 8px 56px rgba(196,136,58,.05)}
-          50%{box-shadow:0 4px 44px rgba(196,136,58,.24),0 12px 72px rgba(196,136,58,.1)}
-        }
-        .console-top-btn:hover{background:rgba(0,0,0,.06)!important;color:#2d2416!important}
+        .sidebar-item{transition:background .12s,border-color .12s}
+        .sidebar-item:hover{background:var(--surface2)}
+        .sidebar-item.active{background:var(--accent-dim)}
       `}</style>
 
-      <div style={{ width: '100vw', height: '100vh', background: '#f8f7f4', overflow: 'hidden', position: 'relative' }}>
+      <div style={{ width: '100vw', height: '100vh', background: 'var(--bg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
 
         {/* ── Top bar ── */}
         <div style={{
-          position: 'fixed', inset: '0 0 auto 0', height: 52, zIndex: 60,
+          height: 48, flexShrink: 0, zIndex: 60,
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '0 28px',
-          background: 'rgba(248,247,244,.88)', backdropFilter: 'blur(20px)',
-          borderBottom: '1px solid rgba(0,0,0,.07)',
+          padding: '0 20px',
+          background: 'var(--surface)', borderBottom: '1px solid var(--border)',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-            <Link href="/library" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#b0a488', textDecoration: 'none', letterSpacing: '.06em' }}>← 想法库</Link>
-            <span style={{ color: 'rgba(0,0,0,.1)', fontSize: 16 }}>|</span>
-            <Link href="/" style={{ fontFamily: 'var(--font-display)', fontSize: 15, color: '#4a4030', textDecoration: 'none' }}>
-              Idea<span style={{ color: '#c4883a' }}>Lens</span>
-            </Link>
-          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button onClick={() => router.push(`/workspace/${ideaId}`)} style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '5px 12px', borderRadius: 7,
+              background: 'var(--bg)', border: '1px solid var(--border)',
+              color: 'var(--text2)', fontSize: 12, cursor: 'pointer',
+              fontFamily: 'var(--font-body)', transition: 'all .15s',
+            }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.color = 'var(--text)'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text2)'; }}
+            >
+              ← 返回工作台
+            </button>
 
-          <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)' }}>
+            {/* Product name (renamable) */}
             {renaming ? (
               <input ref={nameRef} value={nameInput}
                 onChange={e => setNameInput(e.target.value)}
                 onBlur={submitRename}
                 onKeyDown={e => { if (e.key === 'Enter') submitRename(); if (e.key === 'Escape') setRenaming(false); }}
-                style={{ background: 'transparent', border: 'none', outline: 'none', borderBottom: '1px solid rgba(196,136,58,.5)', color: '#1a1706', fontSize: 13, fontWeight: 600, textAlign: 'center', width: 340, padding: '2px 0', fontFamily: 'var(--font-body)' }}
+                style={{
+                  background: 'transparent', border: 'none', outline: 'none',
+                  borderBottom: '1.5px solid var(--accent)',
+                  color: 'var(--text)', fontSize: 14, fontWeight: 500,
+                  width: 260, padding: '2px 0',
+                  fontFamily: 'var(--font-display)',
+                }}
               />
             ) : (
-              <div onClick={startRename} title="点击重命名"
-                style={{ fontSize: 13, fontWeight: 600, color: '#3a2e1a', cursor: 'text', maxWidth: 380, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {displayTitle}
+              <div onClick={startRename} title="点击重命名" style={{ cursor: 'text', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{
+                  fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 500,
+                  color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260,
+                }}>
+                  {displayTitle}
+                </span>
+                <svg width="12" height="12" viewBox="0 0 14 14" style={{ opacity: 0.2, flexShrink: 0 }}>
+                  <path d="M8.5 2.5l3 3-8 8H2v-2.5l8-8z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                </svg>
               </div>
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: '#c0ae90', marginRight: 6 }}>{doneCount}/{DOC_SCHEMA.length}</span>
-            <button className="console-top-btn" onClick={() => router.push(`/workspace/${ideaId}`)} style={topBtnSt}>◈ 文档视图</button>
-            <button className="console-top-btn" onClick={handleExport} style={topBtnSt}>↓ 导出</button>
-            <button className="console-top-btn" onClick={() => setShowDelete(true)} style={{ ...topBtnSt, color: 'rgba(180,60,60,.55)' }}>✕</button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginRight: 4 }}>
+              <div style={{ width: 60, height: 3, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
+                <motion.div
+                  style={{ height: '100%', background: allDone ? scoreColor : 'var(--accent)', borderRadius: 2 }}
+                  animate={{ width: `${(doneCount / DOC_SCHEMA.length) * 100}%` }}
+                  transition={{ type: 'spring', stiffness: 80, damping: 20 }}
+                />
+              </div>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)' }}>{doneCount}/{DOC_SCHEMA.length}</span>
+            </div>
+            <button className="console-top-btn" onClick={handleExport} style={topBtnSt}>↓ 导出报告</button>
           </div>
         </div>
 
-        {/* ── Canvas (full width, holds the star) ── */}
-        <div
-          ref={canvasRef}
-          style={{ position: 'absolute', top: 52, inset: '52px 0 0 0' }}
-        >
-          {ready && (
-            /* Star group — translates left when a doc is active */
-            <motion.div
-              animate={{ x: STAR_SHIFT_X }}
-              transition={{ type: 'spring', stiffness: 260, damping: 34, mass: 1.1 }}
-              style={{ position: 'absolute', inset: 0 }}
-            >
-              {/* Ambient glow behind hub */}
-              <div style={{
-                position: 'absolute',
-                left: cx, top: cy,
-                transform: 'translate(-50%,-50%)',
-                width: RADIUS * 3.2, height: RADIUS * 3.2,
-                borderRadius: '50%',
-                background: 'radial-gradient(circle, rgba(196,136,58,.055) 0%, rgba(196,136,58,.015) 40%, transparent 68%)',
-                pointerEvents: 'none',
-              }} />
+        {/* ── 3-panel layout ── */}
+        <div style={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
 
-              {/* Connection curves (SVG bezier) */}
-              <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
-                <defs>
-                  {nodes.map(n => (
-                    <linearGradient key={n.id} id={`cg-${n.id}`} x1={cx} y1={cy} x2={n.x} y2={n.y} gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="rgba(196,136,58,0.40)" />
-                      <stop offset="100%" stopColor={`${NODE_COLOR[n.id]}50`} />
-                    </linearGradient>
-                  ))}
-                </defs>
-                {nodes.map(n => {
-                  const isActive = activeDocId === n.id;
-                  const isHov    = hoveredDocId === n.id;
-                  const path     = curvePath(cx, cy, n.x, n.y);
-                  return (
-                    <path key={n.id}
-                      d={path}
-                      fill="none"
-                      stroke={isActive || isHov ? `url(#cg-${n.id})` : 'rgba(0,0,0,.07)'}
-                      strokeWidth={isActive ? 1.4 : isHov ? 1.1 : 0.8}
-                      style={{ transition: 'stroke .22s, stroke-width .22s' }}
-                    />
-                  );
-                })}
-              </svg>
+          {/* ── LEFT sidebar (220px) ── */}
+          <aside style={{
+            width: 220, flexShrink: 0,
+            background: 'var(--surface)',
+            borderRight: '1px solid var(--border)',
+            display: 'flex', flexDirection: 'column',
+          }}>
+            {/* Sidebar header */}
+            <div style={{ padding: '14px 16px 10px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: 'var(--muted)', letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 700 }}>
+                文档目录
+              </div>
+            </div>
 
-              {/* Node cards */}
-              {nodes.map((node) => {
-                const color    = NODE_COLOR[node.id];
-                const state    = docStates[node.id];
-                const isDone   = state?.status === 'done';
-                const isGen    = state?.status === 'generating';
-                const isActive = activeDocId === node.id;
-                const isHov    = hoveredDocId === node.id;
-                const idx      = DOC_SCHEMA.findIndex(d => d.id === node.id);
+            {/* Doc list */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '6px 0' }}>
+              {allDocs.map(doc => {
+                const state = docStates[doc.id];
+                const status = state?.status ?? 'pending';
+                const isActive = activeDocId === doc.id;
+                const isDone = status === 'done';
+                const isGen = status === 'generating';
+                const color = NODE_COLOR[doc.id];
+                const words = isDone && state?.content ? charCount(state.content) : 0;
 
                 return (
-                  <motion.div
-                    key={node.id}
-                    initial={{ opacity: 0, scale: 0.82 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 26, delay: idx * 0.08 + 0.15 }}
-                    whileHover={isDone ? { scale: 1.03 } : {}}
-                    onMouseEnter={() => setHoveredDocId(node.id)}
-                    onMouseLeave={() => setHoveredDocId(null)}
-                    onClick={() => isDone && setActiveDocId(isActive ? null : node.id)}
+                  <div
+                    key={doc.id}
+                    className={`sidebar-item${isActive ? ' active' : ''}`}
+                    onClick={() => { setActiveDocId(doc.id); setPendingChange(null); }}
                     style={{
-                      position: 'absolute',
-                      left: node.x, top: node.y,
-                      transform: 'translate(-50%,-50%)',
-                      cursor: isDone ? 'pointer' : 'default',
-                      zIndex: 10,
+                      display: 'flex', alignItems: 'center', gap: 10,
+                      padding: '8px 16px', cursor: 'pointer',
+                      borderLeft: `3px solid ${isActive ? color : 'transparent'}`,
                     }}
                   >
-                    <div style={{
-                      width: CARD_W, height: CARD_H,
-                      background: isActive ? '#fff' : '#fff',
-                      borderRadius: 11,
-                      borderTop:    isActive ? `1px solid ${color}45` : isHov ? `1px solid ${color}28` : '1px solid rgba(0,0,0,.08)',
-                      borderRight:  isActive ? `1px solid ${color}45` : isHov ? `1px solid ${color}28` : '1px solid rgba(0,0,0,.08)',
-                      borderBottom: isActive ? `1px solid ${color}45` : isHov ? `1px solid ${color}28` : '1px solid rgba(0,0,0,.08)',
-                      borderLeft:   `3px solid ${isDone ? (isActive || isHov ? color : `${color}bb`) : 'rgba(0,0,0,.1)'}`,
-                      boxShadow: isActive
-                        ? `0 4px 32px ${color}1a, 0 1px 0 rgba(255,255,255,.95) inset`
-                        : isHov
-                        ? `0 6px 24px rgba(0,0,0,.1), 0 1px 0 rgba(255,255,255,.9) inset`
-                        : `0 2px 10px rgba(0,0,0,.055), 0 1px 0 rgba(255,255,255,.85) inset`,
-                      display: 'flex', alignItems: 'center',
-                      padding: '0 15px 0 14px', gap: 11,
-                      transition: 'border-color .22s, box-shadow .22s',
-                    }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: isDone ? `${color}95` : '#ccc0b4', letterSpacing: '.12em', marginBottom: 5, textTransform: 'uppercase' }}>
-                          {node.num}
-                        </div>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: isDone ? '#1e1810' : '#c8bfb4', marginBottom: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {node.title}
-                        </div>
-                        <div style={{ fontSize: 10, color: '#b8ae9f', fontFamily: 'var(--font-mono)', letterSpacing: '.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {node.subtitle}
-                        </div>
+                    {/* Status dot */}
+                    {isDone ? (
+                      <svg width="14" height="14" viewBox="0 0 14 14" style={{ flexShrink: 0 }}>
+                        <circle cx="7" cy="7" r="6" fill={`${color}15`} stroke={color} strokeWidth="1" />
+                        <path d="M4.5 7l2 2 3-3" fill="none" stroke={color} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ) : isGen ? (
+                      <svg width="14" height="14" viewBox="0 0 14 14" style={{ flexShrink: 0, animation: 'spin 1s linear infinite' }}>
+                        <circle cx="7" cy="7" r="6" fill="none" stroke={`${color}25`} strokeWidth="1" />
+                        <path d="M7 1 A6 6 0 0 1 13 7" fill="none" stroke={color} strokeWidth="1.2" strokeLinecap="round" />
+                      </svg>
+                    ) : (
+                      <svg width="14" height="14" viewBox="0 0 14 14" style={{ flexShrink: 0 }}>
+                        <circle cx="7" cy="7" r="6" fill="none" stroke="var(--border2)" strokeWidth="1" />
+                      </svg>
+                    )}
+
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{
+                        fontFamily: 'var(--font-mono)', fontSize: 8, color: isActive ? color : 'var(--muted)',
+                        letterSpacing: '.08em', textTransform: 'uppercase', marginBottom: 2,
+                      }}>
+                        {doc.num}
                       </div>
-                      {isGen ? (
-                        <div style={{ width: 13, height: 13, border: `2px solid ${color}28`, borderTopColor: color, borderRadius: '50%', animation: 'spin .9s linear infinite', flexShrink: 0 }} />
-                      ) : (
-                        <div style={{
-                          width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-                          background: isDone ? color : '#e0d8d0',
-                          boxShadow: isDone ? `0 0 7px ${color}70` : 'none',
-                          transition: 'background .3s, box-shadow .3s',
-                        }} />
-                      )}
+                      <div style={{
+                        fontSize: 12, color: isDone ? 'var(--text)' : isGen ? 'var(--text2)' : 'var(--muted)',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        fontWeight: isActive ? 500 : 400,
+                      }}>
+                        {doc.title}
+                      </div>
                     </div>
-                  </motion.div>
+
+                    {isDone && words > 0 && (
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', flexShrink: 0 }}>
+                        {words > 1000 ? `${(words / 1000).toFixed(1)}k` : words}
+                      </span>
+                    )}
+                  </div>
                 );
               })}
+            </div>
 
-              {/* Center hub */}
+            {/* Sidebar footer */}
+            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)' }}>
+                {doneCount}/{allDocs.length} 份报告
+              </span>
+              <button onClick={() => router.push(`/workspace/${ideaId}`)} style={{
+                fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--accent)',
+                background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0,
+              }}>
+                查看文档视图 →
+              </button>
+              <button onClick={() => setShowDelete(true)} style={{
+                fontFamily: 'var(--font-mono)', fontSize: 10, color: 'rgba(180,60,60,.4)',
+                background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0,
+                transition: 'color .15s',
+              }}
+                onMouseEnter={e => { e.currentTarget.style.color = 'var(--red)'; }}
+                onMouseLeave={e => { e.currentTarget.style.color = 'rgba(180,60,60,.4)'; }}
+              >
+                删除此想法
+              </button>
+            </div>
+          </aside>
+
+          {/* ── CENTER panel ── */}
+          <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            {/* Doc header */}
+            {activeDocInfo && (
+              <div style={{
+                padding: '20px 32px 14px', borderBottom: '1px solid var(--border)', flexShrink: 0,
+                background: 'var(--surface)',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: '50', background: NODE_COLOR[activeDocId!], boxShadow: `0 0 6px ${NODE_COLOR[activeDocId!]}60` }} />
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', letterSpacing: '.1em', textTransform: 'uppercase' }}>
+                    {activeDocInfo.num}
+                  </span>
+                </div>
+                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 22, color: 'var(--text)', fontWeight: 400, margin: 0, letterSpacing: '-0.3px' }}>
+                  {activeDocInfo.title}
+                </h2>
+                {activeDocInfo.subtitle && (
+                  <p style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)', margin: '4px 0 0', letterSpacing: '.02em' }}>
+                    {activeDocInfo.subtitle}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Confirm/cancel banner */}
+            {pendingChange && pendingChange.docId === activeDocId && (
+              <div style={{
+                padding: '10px 32px',
+                background: 'rgba(168,114,42,.06)',
+                borderBottom: '1px solid rgba(168,114,42,.18)',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                flexShrink: 0,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)', animation: 'pulse-dot 1.2s infinite' }} />
+                  <span style={{ fontSize: 12, color: 'var(--text)', fontWeight: 500 }}>确认修改？</span>
+                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>{pendingChange.label}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={handleCancelChange} style={{
+                    padding: '5px 14px', borderRadius: 6,
+                    background: 'transparent', border: '1px solid var(--border)',
+                    color: 'var(--text2)', fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-body)',
+                  }}>取消</button>
+                  <button onClick={handleConfirmChange} style={{
+                    padding: '5px 14px', borderRadius: 6,
+                    background: 'var(--accent)', border: 'none',
+                    color: '#000', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-body)',
+                  }}>确认应用</button>
+                </div>
+              </div>
+            )}
+
+            {/* Just-applied flash */}
+            {justApplied && !pendingChange && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.65 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ type: 'spring', stiffness: 220, damping: 22 }}
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
                 style={{
-                  position: 'absolute',
-                  left: cx, top: cy,
-                  transform: 'translate(-50%,-50%)',
-                  width: HUB_R * 2, height: HUB_R * 2,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(145deg, #ffffff, #f8f6f2)',
-                  border: `1.5px solid rgba(196,136,58,${allDone ? '.42' : '.18'})`,
-                  animation: allDone ? 'hub-breathe 3.5s ease-in-out infinite' : 'none',
-                  boxShadow: '0 4px 28px rgba(196,136,58,.11), 0 1px 0 rgba(255,255,255,.95) inset',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                  zIndex: 20, gap: 5,
+                  padding: '6px 32px',
+                  background: 'rgba(45,122,79,.06)',
+                  borderBottom: '1px solid rgba(45,122,79,.15)',
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  flexShrink: 0,
                 }}
               >
-                <span style={{ fontFamily: 'var(--font-display)', fontSize: 32, color: '#1e1810', lineHeight: 1, letterSpacing: '-1px' }}>
-                  {brief.score}
-                </span>
-                <span style={{
-                  fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: '.1em', textTransform: 'uppercase',
-                  color: scoreColor, background: `${scoreColor}14`,
-                  padding: '2px 8px', borderRadius: 20,
-                }}>
-                  {brief.verdict === 'GO' ? '值得做' : brief.verdict === 'MAYBE' ? '谨慎推进' : '重新聚焦'}
-                </span>
+                <svg width="12" height="12" viewBox="0 0 12 12">
+                  <circle cx="6" cy="6" r="5" fill="rgba(45,122,79,.15)" stroke="#2d7a4f" strokeWidth="1" />
+                  <path d="M4 6l1.5 1.5 3-3" fill="none" stroke="#2d7a4f" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: '#2d7a4f', letterSpacing: '.04em' }}>内容已更新</span>
               </motion.div>
-            </motion.div>
+            )}
+
+            {/* Content area */}
+            <div style={{ flex: 1, overflowY: 'auto', background: 'var(--bg)' }}>
+              <style>{READER_CSS}</style>
+
+              {/* Overview */}
+              {isOverview && (
+                <div>
+                  <ScoreHero brief={brief} ideaText={ideaText} />
+                  <InsightStrip brief={brief} />
+                  {brief.dimensions?.length > 0 && (
+                    <div style={{ padding: '0 32px 24px' }}>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 700, marginBottom: 10 }}>
+                        维度评估
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        {brief.dimensions.map(d => {
+                          const sigColor = { positive: '#2d7a4f', neutral: '#c96a1a', concern: '#be3a3a' } as const;
+                          const c = sigColor[d.signal];
+                          return (
+                            <div key={d.num} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0, minWidth: 60 }}>
+                                <div style={{ width: 5, height: 5, borderRadius: '50%', flexShrink: 0, background: c }} />
+                                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: c, letterSpacing: '.06em', textTransform: 'uppercase', fontWeight: 700 }}>{d.title}</span>
+                              </div>
+                              <p style={{ fontSize: 11.5, color: 'var(--text2)', lineHeight: 1.5, margin: 0 }}>{d.assessment}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Analysis doc */}
+              {!isOverview && activeState?.content && (
+                <div style={{ padding: '24px 32px 56px' }}>
+                  <div className="console-reader">
+                    {pendingChange && pendingChange.docId === activeDocId ? (
+                      <div dangerouslySetInnerHTML={renderDiffHtml(activeState.content, pendingChange.original, pendingChange.replacement)} />
+                    ) : (
+                      <DocReader content={activeState.content} />
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Generating state */}
+              {activeDocId && activeState?.status === 'generating' && (
+                <div style={{ padding: '48px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
+                  <div style={{ position: 'relative', width: 48, height: 48 }}>
+                    <div style={{ position: 'absolute', inset: 0, border: '2px solid var(--border)', borderTopColor: NODE_COLOR[activeDocId], borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                    <div style={{ position: 'absolute', inset: 8, border: '1.5px solid transparent', borderBottomColor: NODE_COLOR[activeDocId], borderRadius: '50%', animation: 'spin 1.4s linear infinite reverse', opacity: 0.6 }} />
+                  </div>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>正在生成...</span>
+                </div>
+              )}
+
+              {/* No content */}
+              {activeDocId && !isOverview && (!activeState || activeState.status === 'pending') && (
+                <div style={{ padding: '48px 32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <span style={{ fontSize: 13, color: 'var(--muted)' }}>等待生成</span>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom navigation */}
+            <div style={{
+              padding: '8px 24px', borderTop: '1px solid var(--border)', flexShrink: 0,
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+              background: 'var(--surface)',
+            }}>
+              <button onClick={() => prevDoc && setActiveDocId(prevDoc.id)} disabled={!prevDoc} style={{ ...navBtnSt, opacity: prevDoc ? 1 : 0.3 }}>
+                ← {prevDoc ? prevDoc.title : ''}
+              </button>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)' }}>
+                {currentIdx + 1}/{allDocs.length}
+              </span>
+              <button onClick={() => nextDoc && setActiveDocId(nextDoc.id)} disabled={!nextDoc} style={{ ...navBtnSt, opacity: nextDoc ? 1 : 0.3 }}>
+                {nextDoc ? nextDoc.title : ''} →
+              </button>
+            </div>
+          </div>
+
+          {/* ── RIGHT sidebar (AI chat, always visible) ── */}
+          <div style={{
+            width: 380, flexShrink: 0,
+            borderLeft: '1px solid var(--border)',
+            overflow: 'hidden',
+          }}>
+            <RefineChat
+              reportContent={activeState?.content || DOC_SCHEMA.filter(d => d.id !== 'overview').map(d => docStates[d.id]?.content).find(Boolean) || ''}
+              reportTitle={activeDocInfo?.title || '综合概览'}
+              ideaText={ideaText}
+              activeDocId={activeDocId}
+              contentDocId={activeState?.content ? activeDocId! : (DOC_SCHEMA.filter(d => d.id !== 'overview').find(d => docStates[d.id]?.content)?.id || 'overview')}
+              pendingChange={pendingChange}
+              confirmResult={confirmResult}
+              onPreview={handlePreview}
+              onConfirmResultConsumed={() => setConfirmResult(null)}
+              onDocChange={(docId) => { setActiveDocId(docId); setPendingChange(null); }}
+              onClose={() => {}}
+            />
+          </div>
+
+        </div>
+
+        {/* ── Bottom status bar ── */}
+        <div style={{
+          height: 32, flexShrink: 0, zIndex: 55,
+          background: 'var(--surface)', borderTop: '1px solid var(--border)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '0 20px',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {isGenerating ? (
+              <>
+                <svg width="10" height="10" viewBox="0 0 12 12" style={{ animation: 'spin 1s linear infinite' }}>
+                  <circle cx="6" cy="6" r="5" fill="none" stroke="var(--accent)" strokeWidth="1.5" strokeDasharray="8 20" />
+                </svg>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--accent)', letterSpacing: '.04em' }}>正在生成分析报告...</span>
+              </>
+            ) : allDone ? (
+              <>
+                <svg width="10" height="10" viewBox="0 0 12 12">
+                  <circle cx="6" cy="6" r="5" fill="var(--green-bg)" stroke="var(--green)" strokeWidth="1" />
+                  <path d="M4 6l1.5 1.5 3-3" fill="none" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--green)', letterSpacing: '.04em' }}>分析完成</span>
+              </>
+            ) : (
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: '.04em' }}>
+                {doneCount}/{DOC_SCHEMA.length} 份报告已完成
+              </span>
+            )}
+          </div>
+          {totalWords > 0 && (
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: '.04em' }}>
+              {DOC_SCHEMA.length} 份报告 · 约 {totalWords.toLocaleString()} 字
+            </span>
           )}
         </div>
 
-        {/* ── Content panel — slides in from right, main reading area ── */}
-        <AnimatePresence>
-          {activeDocId && activeState?.content && activeNode && (
-            <motion.div
-              key={activeDocId}
-              initial={{ x: PANEL_W + 40, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: PANEL_W + 40, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 34, mass: 1.0 }}
-              style={{
-                position: 'fixed', top: 52, right: 0, bottom: 0,
-                width: PANEL_W,
-                background: '#ffffff',
-                borderLeft: `1px solid rgba(0,0,0,.07)`,
-                boxShadow: '-8px 0 48px rgba(0,0,0,.07)',
-                zIndex: 40,
-                display: 'flex', flexDirection: 'column',
-              }}
-            >
-              {/* Panel header */}
-              <div style={{
-                padding: '28px 36px 20px',
-                borderBottom: '1px solid rgba(0,0,0,.06)',
-                flexShrink: 0,
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-                  {/* Doc color + num */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 8, height: 8, borderRadius: '50%', background: NODE_COLOR[activeDocId], boxShadow: `0 0 8px ${NODE_COLOR[activeDocId]}70` }} />
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: '#b8a888', letterSpacing: '.1em', textTransform: 'uppercase' }}>
-                      {activeNode.num}
-                    </span>
-                  </div>
-                  {/* Close */}
-                  <button
-                    onClick={() => setActiveDocId(null)}
-                    style={{ background: 'none', border: '1px solid rgba(0,0,0,.09)', cursor: 'pointer', color: '#b8a888', fontSize: 14, lineHeight: 1, padding: '5px 9px', borderRadius: 6, fontFamily: 'inherit', transition: 'all .15s' }}
-                    onMouseEnter={e => { const el = e.currentTarget; el.style.background = 'rgba(0,0,0,.05)'; el.style.color = '#5a4a2a'; }}
-                    onMouseLeave={e => { const el = e.currentTarget; el.style.background = 'none'; el.style.color = '#b8a888'; }}
-                  >
-                    esc ×
-                  </button>
-                </div>
-                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 26, color: '#1a1408', fontWeight: 400, margin: '0 0 6px', letterSpacing: '-0.4px', lineHeight: 1.2 }}>
-                  {activeNode.title}
-                </h2>
-                <p style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#c0ae90', margin: 0, letterSpacing: '.04em' }}>
-                  {activeNode.subtitle}
-                </p>
-              </div>
-
-              {/* Scrollable content */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '28px 36px 64px' }}>
-                <style>{`
-                  .console-reader h3{font-size:15px;font-weight:600;color:#1a1408;margin:28px 0 10px;border-bottom:1px solid #ede8e0;padding-bottom:7px}
-                  .console-reader h4{font-size:12px;font-weight:600;color:#6b5e44;text-transform:uppercase;letter-spacing:.06em;margin:20px 0 7px}
-                  .console-reader p{font-size:14px;color:#4a4030;line-height:1.78;margin:0 0 14px}
-                  .console-reader ul,.console-reader ol{font-size:14px;color:#4a4030;line-height:1.75;padding-left:20px;margin:0 0 14px}
-                  .console-reader li{margin-bottom:5px}
-                  .console-reader table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px}
-                  .console-reader th{color:#8b7a5a;font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:8px 12px;text-align:left;border-bottom:2px solid #ede8e0;font-weight:600;background:#faf8f5}
-                  .console-reader td{color:#4a4030;padding:8px 12px;border-bottom:1px solid #f0ebe4;font-size:13px}
-                  .console-reader tr:hover td{background:#faf8f5}
-                  .console-reader .highlight{background:rgba(196,136,58,.07);border-left:3px solid rgba(196,136,58,.5);padding:12px 16px;margin:14px 0;border-radius:0 7px 7px 0;font-size:13.5px;color:#4a3820;line-height:1.7}
-                  .console-reader .tag{display:inline-block;background:#f2ede6;border-radius:5px;padding:2px 8px;font-size:12px;margin:2px;color:#7a6a50}
-                  .console-reader .risk-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600}
-                  .console-reader .risk-high{background:#fee2e2;color:#c53030}
-                  .console-reader .risk-med{background:#fef3c7;color:#b45309}
-                  .console-reader .risk-low{background:#dcfce7;color:#166534}
-                `}</style>
-                <div className="console-reader">
-                  {activeDocId === 'overview' ? (
-                    <OverviewBrief content={activeState.content} />
-                  ) : (
-                    <DocReader content={activeState.content} />
-                  )}
-                </div>
-              </div>
-
-              {/* Panel footer — prev/next navigation */}
-              <div style={{
-                padding: '14px 36px',
-                borderTop: '1px solid rgba(0,0,0,.06)',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                flexShrink: 0,
-              }}>
-                {(() => {
-                  const idx = DOC_SCHEMA.findIndex(d => d.id === activeDocId);
-                  const prev = idx > 0 ? DOC_SCHEMA[idx - 1] : null;
-                  const next = idx < DOC_SCHEMA.length - 1 ? DOC_SCHEMA[idx + 1] : null;
-                  return (
-                    <>
-                      <button
-                        onClick={() => prev && setActiveDocId(prev.id)}
-                        disabled={!prev}
-                        style={{ ...navBtnSt, opacity: prev ? 1 : 0.3 }}
-                      >
-                        ← {prev ? prev.title : ''}
-                      </button>
-                      <button
-                        onClick={() => next && setActiveDocId(next.id)}
-                        disabled={!next}
-                        style={{ ...navBtnSt, opacity: next ? 1 : 0.3 }}
-                      >
-                        {next ? next.title : '已是最后一份'} →
-                      </button>
-                    </>
-                  );
-                })()}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* ── Delete modal ── */}
-        <AnimatePresence>
-          {showDelete && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.28)', backdropFilter: 'blur(8px)' }}>
-              <motion.div
-                initial={{ scale: .93, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: .93, opacity: 0 }}
-                transition={{ type: 'spring', damping: 28, stiffness: 360 }}
-                style={{ background: '#ffffff', border: '1px solid rgba(0,0,0,.08)', borderRadius: 18, padding: '36px 40px', width: 360, textAlign: 'center', boxShadow: '0 12px 72px rgba(0,0,0,.13)' }}
-              >
-                <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: '#1a1408', marginBottom: 10 }}>删除这个想法？</div>
-                <p style={{ fontSize: 13, color: '#8b7a5a', lineHeight: 1.65, marginBottom: 26 }}>所有分析报告将一并删除，无法恢复。</p>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button onClick={() => setShowDelete(false)} style={{ flex: 1, padding: '10px 0', borderRadius: 9, border: '1px solid rgba(0,0,0,.1)', background: 'transparent', color: '#6b5a40', fontSize: 13, cursor: 'pointer' }}>取消</button>
-                  <button onClick={handleDelete} style={{ flex: 1, padding: '10px 0', borderRadius: 9, border: 'none', background: '#7f1d1d', color: '#fca5a5', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>确认删除</button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {showDelete && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.28)', backdropFilter: 'blur(8px)' }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, padding: '36px 40px', width: 360, textAlign: 'center', boxShadow: '0 12px 72px rgba(0,0,0,.13)' }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: 'var(--text)', marginBottom: 10 }}>删除这个想法？</div>
+              <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.65, marginBottom: 26 }}>所有分析报告将一并删除，无法恢复。</p>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button onClick={() => setShowDelete(false)} style={{ flex: 1, padding: '10px 0', borderRadius: 9, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-body)' }}>取消</button>
+                <button onClick={handleDelete} style={{ flex: 1, padding: '10px 0', borderRadius: 9, border: 'none', background: 'var(--red)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-body)' }}>确认删除</button>
+              </div>
+            </div>
+          </div>
+        )}
 
       </div>
     </>
   );
 }
 
-// ── Overview Brief (parses AI JSON into styled view) ────────────────────────────
-
-function parseOverview(content: string): ProductBriefData | null {
-  try {
-    const cleaned = content.replace(/```json|```/g, '').trim();
-    const data = JSON.parse(cleaned);
-    if (data.score && data.verdict && data.summaryLine) return data;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function OverviewBrief({ content }: { content: string }) {
-  const brief = parseOverview(content);
-  if (!brief) return <DocReader content={content} />;
-
-  const vc = brief.verdict === 'GO' ? '#2d7a4f' : brief.verdict === 'MAYBE' ? '#c96a1a' : '#be3a3a';
-  const sigColor = { positive: '#2d7a4f', neutral: '#c96a1a', concern: '#be3a3a' } as const;
-  const circ = 2 * Math.PI * 34;
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Score + verdict */}
-      <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-        <div style={{ position: 'relative', width: 76, height: 76, flexShrink: 0 }}>
-          <svg viewBox="0 0 72 72" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
-            <circle cx="36" cy="36" r="30" fill="none" stroke="#ede8e0" strokeWidth="5" />
-            <circle cx="36" cy="36" r="30" fill="none" stroke={vc} strokeWidth="5"
-              strokeDasharray={`${circ * brief.score / 100} ${circ}`} strokeLinecap="round" />
-          </svg>
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: '#1a1408', lineHeight: 1 }}>{brief.score}</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: '#b8ae9f', marginTop: 1 }}>分</span>
-          </div>
-        </div>
-        <div style={{ flex: 1 }}>
-          <span style={{
-            display: 'inline-block', marginBottom: 8,
-            fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, letterSpacing: '.05em',
-            color: vc, background: `${vc}16`, padding: '3px 10px', borderRadius: 20,
-          }}>
-            {brief.verdict === 'GO' ? '✓ 值得做' : brief.verdict === 'MAYBE' ? '~ 谨慎推进' : '✕ 需重新聚焦'}
-          </span>
-          <p style={{ fontSize: 14, color: '#1a1408', lineHeight: 1.7, margin: '0 0 6px', fontWeight: 500 }}>
-            {brief.summaryLine}
-          </p>
-          <p style={{ fontSize: 12.5, color: '#6b5e44', lineHeight: 1.65, margin: 0 }}>
-            {brief.verdictReason}
-          </p>
-        </div>
-      </div>
-
-      {/* Highlights */}
-      {brief.highlights?.length > 0 && (
-        <div style={{ padding: '16px 18px', background: 'rgba(45,122,79,.05)', border: '1px solid rgba(45,122,79,.15)', borderRadius: 10 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: '#2d7a4f', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 10, fontWeight: 700 }}>最大的机会</div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {brief.highlights.map((h, i) => (
-              <li key={i} style={{ display: 'flex', gap: 8, fontSize: 13, color: '#4a4030', lineHeight: 1.65 }}>
-                <span style={{ color: '#2d7a4f', fontWeight: 700, flexShrink: 0 }}>{i + 1}.</span>{h}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Risks */}
-      {brief.risks?.length > 0 && (
-        <div style={{ padding: '16px 18px', background: 'rgba(190,58,58,.04)', border: '1px solid rgba(190,58,58,.13)', borderRadius: 10 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: '#be3a3a', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 10, fontWeight: 700 }}>最大的挑战</div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {brief.risks.map((r, i) => (
-              <li key={i} style={{ display: 'flex', gap: 8, fontSize: 13, color: '#4a4030', lineHeight: 1.65 }}>
-                <span style={{ color: '#be3a3a', fontWeight: 700, flexShrink: 0 }}>{i + 1}.</span>{r}
-              </li>
-            ))}
-          </ul>
-          {brief.firstAction && (
-            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(190,58,58,.12)' }}>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: '#c4883a', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 6 }}>现在就该做的</div>
-              <p style={{ fontSize: 13, color: '#4a4030', lineHeight: 1.7, margin: 0, fontWeight: 500 }}>{brief.firstAction}</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Dimensions */}
-      {brief.dimensions?.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {brief.dimensions.map((d) => {
-            const c = sigColor[d.signal];
-            return (
-              <div key={d.num} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '10px 14px', borderRadius: 8, background: '#faf8f5', border: '1px solid rgba(0,0,0,.05)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, minWidth: 68 }}>
-                  <div style={{ width: 5, height: 5, borderRadius: '50%', flexShrink: 0, background: c }} />
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: c, letterSpacing: '.08em', textTransform: 'uppercase', fontWeight: 700 }}>{d.title}</span>
-                </div>
-                <p style={{ fontSize: 12.5, color: '#6b5e44', lineHeight: 1.6, margin: 0 }}>{d.assessment}</p>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 const topBtnSt: React.CSSProperties = {
   padding: '5px 12px', borderRadius: 6,
   background: 'transparent',
-  border: '1px solid rgba(0,0,0,.1)',
-  color: '#9a8a6a',
+  border: '1px solid var(--border)',
+  color: 'var(--muted)',
   fontSize: 11, cursor: 'pointer',
   fontFamily: 'var(--font-body)',
   transition: 'background .15s, color .15s',
 };
 
 const navBtnSt: React.CSSProperties = {
-  fontSize: 12, color: '#8b7a5a',
-  padding: '6px 12px', borderRadius: 6,
-  border: '1px solid rgba(0,0,0,.09)',
+  fontSize: 11, color: 'var(--text2)',
+  padding: '5px 10px', borderRadius: 6,
+  border: '1px solid var(--border)',
   cursor: 'pointer', background: 'none',
   fontFamily: 'var(--font-body)',
   transition: 'all .15s',

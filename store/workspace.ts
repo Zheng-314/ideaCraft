@@ -12,6 +12,7 @@ export interface DocState {
 export interface SavedWorkspace {
   ideaText: string;
   docStates: Record<string, DocState>;
+  editedDocs: Record<string, string>;
   progressPercent: number;
   savedAt: number;
 }
@@ -72,6 +73,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           progressPercent: 0,
           isGenerating: true,
           isComplete: false,
+          editedDocs: {},
         }),
 
       setDocGenerating: (docId) =>
@@ -114,6 +116,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                 [s.ideaId]: {
                   ideaText: s.ideaText,
                   docStates: s.docStates,
+                  editedDocs: s.editedDocs,
                   progressPercent: 100,
                   savedAt: Date.now(),
                 },
@@ -126,6 +129,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           ideaId,
           ideaText: saved.ideaText,
           docStates: saved.docStates,
+          editedDocs: saved.editedDocs || {},
           activeDocId: 'overview',
           progressPercent: saved.progressPercent,
           isGenerating: false,
@@ -143,6 +147,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           progressPercent: 0,
           isGenerating: false,
           isComplete: false,
+          editedDocs: {},
         }),
 
       setEditedDoc: (docId, content) =>

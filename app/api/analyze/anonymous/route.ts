@@ -1,40 +1,11 @@
 import { NextRequest } from 'next/server';
 import { DOC_PROMPTS, SYSTEM_PROMPT } from '@/lib/deepseek/prompts';
+import { track } from '@/lib/analytics/track';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
-const MAX_REQUESTS_PER_DAY = 3;
 const MAX_RETRIES = 3;
 const RETRY_DELAYS = [2000, 5000, 10000]; // 2s, 5s, 10s
 const API_TIMEOUT_MS = 120000; // 2 minutes
-
-// In-memory rate limit store: IP -> { count, resetAt }
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-
-function getIp(request: NextRequest): string {
-  return (
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip') ||
-    'unknown'
-  );
-}
-
-function checkRateLimit(ip: string): { allowed: boolean; remaining: number } {
-  const now = Date.now();
-  const entry = rateLimitMap.get(ip);
-
-  if (!entry || now > entry.resetAt) {
-    // New day or first request
-    rateLimitMap.set(ip, { count: 1, resetAt: now + 24 * 60 * 60 * 1000 });
-    return { allowed: true, remaining: MAX_REQUESTS_PER_DAY - 1 };
-  }
-
-  if (entry.count >= MAX_REQUESTS_PER_DAY) {
-    return { allowed: false, remaining: 0 };
-  }
-
-  entry.count++;
-  return { allowed: true, remaining: MAX_REQUESTS_PER_DAY - entry.count };
-}
 
 function extractDelta(data: string) {
   try {
@@ -90,23 +61,9 @@ async function callDeepSeek(messages: Array<{ role: string; content: string }>, 
   }
 }
 
-// Vercel serverless function needs longer timeout for AI streaming
 export const maxDuration = 300;
 
 export async function POST(request: NextRequest) {
-  const ip = getIp(request);
-  const { allowed, remaining } = checkRateLimit(ip);
-
-  if (!allowed) {
-    return new Response(
-      JSON.stringify({ error: 'Rate limit exceeded. Max 3 requests per day.' }),
-      {
-        status: 429,
-        headers: { 'Content-Type': 'application/json' },
-      },
-    );
-  }
-
   const { idea, docType } = await request.json();
   if (!idea || typeof idea !== 'string' || !idea.trim()) {
     return new Response('Bad Request: idea is required', { status: 400 });
@@ -114,6 +71,7 @@ export async function POST(request: NextRequest) {
   if (!docType || typeof docType !== 'string') {
     return new Response('Bad Request: docType is required', { status: 400 });
   }
+  track({ name: 'anonymous_analyze', props: { docType } });
 
   const prompt = DOC_PROMPTS[docType];
   if (!prompt) {
@@ -174,7 +132,7 @@ export async function POST(request: NextRequest) {
         controller.enqueue(encoder.encode('data: [DONE]\n\n'));
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unknown error';
-        console.error(`[anonymous stream] ${docType} failed for IP ${ip}: ${msg}`);
+        console.error(`[anonymous stream] ${docType} failed: ${msg}`);
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: msg })}\n\n`));
       } finally {
         controller.close();
@@ -187,7 +145,6 @@ export async function POST(request: NextRequest) {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
-      'X-RateLimit-Remaining': String(remaining),
     },
   });
 }

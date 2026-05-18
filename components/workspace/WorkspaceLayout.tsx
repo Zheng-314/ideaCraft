@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useWorkspace } from './useWorkspace';
 import { useWorkspaceStore } from '@/store/workspace';
@@ -16,22 +17,22 @@ interface WorkspaceLayoutProps {
   exampleDocs?: Record<string, string>;
 }
 const TIPS = [
-  '好的分析需要时间，就像好的产品需要打磨。',
-  'AI 正在同时分析市场、用户、技术和商业可行性...',
-  '每份文档都由独立的 AI 专家角色生成，确保视角多元。',
-  '生成完成后，你可以下载任意文档为 HTML 文件。',
-  '总览页会给你一个 GO / MAYBE / NO-GO 的快速决策。',
-  '分析报告会保存在你的想法库，随时可以回来查看。',
-  '深呼吸，好想法值得认真对待。',
-  '正在调用 DeepSeek 深度分析，请稍候...',
+  '你的想法很有潜力，AI 正在认真分析每个维度',
+  '市场、用户、技术、商业 — 四个维度同步深挖中',
+  '好的产品从好的分析开始，你的等待很值得',
+  '独立开发者最缺的是方向感，这份报告就是你的指南针',
+  'AI 正在帮你发现别人看不到的机会和风险',
+  '每份报告都是定制的，不是模板套话',
+  '深度分析中，比你自己调研 3 天还全面',
+  '很快就好，正在收尾最后一部分...',
 ];
 
 const DOC_TIPS: Record<string, string[]> = {
-  overview: ['正在生成产品总览，评估核心价值...', 'AI 正在给你的想法打分...'],
-  insight: ['正在深入分析用户需求和市场机会...', '洞察报告正在生成中...'],
-  business: ['正在拆解商业模式和竞品格局...', '商业化路径分析进行中...'],
-  tech: ['正在设计技术架构和实现方案...', '技术可行性评估进行中...'],
-  finance: ['正在计算用户增长和营收预测...', '财务模型正在跑数字...'],
+  overview: ['正在给你的想法打分...', '核心价值评估进行中...', '分析需求匹配度...'],
+  insight: ['正在深入分析用户需求...', '挖掘市场机会中...', '评估需求真实性...'],
+  business: ['正在拆解商业模式...', '分析竞品格局中...', '评估盈利路径...'],
+  tech: ['正在设计技术架构...', '评估技术可行性中...', '规划实现路径...'],
+  finance: ['正在计算营收预测...', '构建财务模型中...', '评估盈亏平衡点...'],
 };
 
 function GeneratingTip({ docStates }: { docStates: Record<string, { status: string }> }) {
@@ -319,9 +320,88 @@ export function WorkspaceLayout({ ideaId, ideaText, exampleDocs }: WorkspaceLayo
               if (index >= 0) streamDoc(ideaId, docId, index, DOC_SCHEMA.length);
             }}
           />
+
+          {/* Console CTA — shown after generation completes */}
+          {isComplete && <ConsoleCTA ideaId={ideaId} />}
         </div>
 
       </div>
     </div>
+  );
+}
+
+function ConsoleCTA({ ideaId }: { ideaId: string }) {
+  const [dismissed, setDismissed] = useState(false);
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShow(true), 800);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (dismissed) return null;
+
+  return (
+    <motion.div
+      initial={{ y: 20, opacity: 0 }}
+      animate={{ y: show ? 0 : 20, opacity: show ? 1 : 0 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.2 }}
+      style={{
+        position: 'absolute', bottom: 56, left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 30,
+        display: 'flex', alignItems: 'center', gap: 14,
+        padding: '14px 20px 14px 24px',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 14,
+        boxShadow: '0 8px 32px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.04)',
+        maxWidth: 480, width: 'calc(100% - 48px)',
+      }}
+    >
+      {/* Glow dot */}
+      <div style={{
+        width: 8, height: 8, borderRadius: '50%',
+        background: 'var(--accent)', flexShrink: 0,
+        boxShadow: '0 0 8px var(--accent)',
+        animation: 'pulse-dot 2s ease-in-out infinite',
+      }} />
+
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 3px', fontWeight: 500, lineHeight: 1.5 }}>
+          报告已生成完毕，想进一步打磨？
+        </p>
+        <p style={{ fontSize: 11, color: 'var(--muted)', margin: 0, lineHeight: 1.5 }}>
+          前往产品控制台，用 AI 聊天逐份优化报告内容
+        </p>
+      </div>
+
+      <a
+        href={`/console/${ideaId}`}
+        style={{
+          flexShrink: 0, padding: '8px 18px', borderRadius: 8,
+          background: 'var(--accent)', color: '#000',
+          fontSize: 12.5, fontWeight: 600, textDecoration: 'none',
+          fontFamily: 'var(--font-body)', letterSpacing: '.02em',
+          transition: 'opacity .15s',
+          whiteSpace: 'nowrap',
+        }}
+        onMouseEnter={e => { e.currentTarget.style.opacity = '0.85'; }}
+        onMouseLeave={e => { e.currentTarget.style.opacity = '1'; }}
+      >
+        前往控制台 →
+      </a>
+
+      <button
+        onClick={() => setDismissed(true)}
+        style={{
+          background: 'none', border: 'none', cursor: 'pointer',
+          color: 'var(--muted)', fontSize: 14, padding: 4, lineHeight: 1,
+          flexShrink: 0, opacity: 0.5,
+        }}
+      >
+        ✕
+      </button>
+    </motion.div>
   );
 }

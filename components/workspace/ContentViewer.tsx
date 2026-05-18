@@ -59,7 +59,8 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, is
           transition={SPRING}
           style={{ position: 'absolute', inset: 0, overflowY: 'auto', transformStyle: 'preserve-3d', willChange: 'transform' }}
         >
-          {!activeDocId && <EmptyState />}
+          {!activeDocId && !Object.entries(docStates).some(([, s]) => s.status === 'generating') && <EmptyState />}
+          {!activeDocId && Object.entries(docStates).some(([, s]) => s.status === 'generating') && <ImmersiveLoading docStates={docStates} ideaText={ideaText} />}
 
           {/* ── 任意文档：生成中 ── */}
           {activeDoc && docStates[activeDoc.id]?.status === 'generating' && (
@@ -193,6 +194,158 @@ function EmptyState() {
   );
 }
 
+function ImmersiveLoading({ docStates, ideaText }: { docStates: Record<string, { status: string }>; ideaText: string }) {
+  const [msgIdx, setMsgIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => { setMsgIdx(i => (i + 1) % ENCOURAGE_MSGS.length); setVisible(true); }, 400);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => setElapsed(e => e + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const doneDocs = Object.entries(docStates).filter(([, s]) => s.status === 'done');
+  const genDocs = Object.entries(docStates).filter(([, s]) => s.status === 'generating');
+  const genDoc = genDocs[0];
+  const genDocInfo = genDoc ? DOC_SCHEMA.find(d => d.id === genDoc[0]) : null;
+  const doneCount = doneDocs.length;
+  const total = DOC_SCHEMA.length;
+
+  return (
+    <div style={{
+      height: '100%', display: 'flex', flexDirection: 'column',
+      alignItems: 'center', justifyContent: 'center', gap: 28, padding: 40,
+    }}>
+      {/* Orbiting rings */}
+      <div style={{ position: 'relative', width: 100, height: 100 }}>
+        {/* Outer ring */}
+        <div style={{
+          position: 'absolute', inset: 0,
+          border: '2px solid var(--border)',
+          borderTopColor: 'var(--accent)',
+          borderRadius: '50%',
+          animation: 'spin-ring 2s linear infinite',
+        }} />
+        {/* Middle ring */}
+        <div style={{
+          position: 'absolute', inset: 12,
+          border: '1.5px solid transparent',
+          borderRightColor: 'var(--accent)',
+          borderRadius: '50%',
+          animation: 'spin-ring 3s linear infinite reverse',
+          opacity: 0.7,
+        }} />
+        {/* Inner ring */}
+        <div style={{
+          position: 'absolute', inset: 24,
+          border: '1.5px solid transparent',
+          borderBottomColor: 'var(--accent)',
+          borderRadius: '50%',
+          animation: 'spin-ring 1.5s linear infinite',
+          opacity: 0.5,
+        }} />
+        {/* Center pulse */}
+        <div style={{
+          position: 'absolute', top: '50%', left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: 10, height: 10, borderRadius: '50%',
+          background: 'var(--accent)',
+          animation: 'pulse-dot 1.5s ease-in-out infinite',
+          boxShadow: '0 0 16px var(--accent), 0 0 32px rgba(168,114,42,.2)',
+        }} />
+        {/* Orbiting dots */}
+        {[0, 1, 2].map(i => (
+          <div key={i} style={{
+            position: 'absolute', width: 5, height: 5, borderRadius: '50%',
+            background: 'var(--accent)', opacity: 0.6,
+            top: '50%', left: '50%',
+            animation: `orbit-${i} ${2.5 + i * 0.8}s linear infinite`,
+          }} />
+        ))}
+      </div>
+
+      {/* Progress step indicators */}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        {DOC_SCHEMA.map((doc, i) => {
+          const state = docStates[doc.id]?.status;
+          const isDone = state === 'done';
+          const isGen = state === 'generating';
+          return (
+            <div key={doc.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {i > 0 && (
+                <div style={{
+                  width: 16, height: 1,
+                  background: i <= doneCount ? 'var(--accent)' : 'var(--border)',
+                  transition: 'background 0.5s',
+                }} />
+              )}
+              <div style={{
+                width: 8, height: 8, borderRadius: '50%',
+                background: isDone ? 'var(--accent)' : isGen ? 'var(--accent)' : 'var(--border2)',
+                animation: isGen ? 'pulse-dot 1.2s ease-in-out infinite' : undefined,
+                transition: 'background 0.3s',
+                boxShadow: isGen ? '0 0 8px var(--accent)' : undefined,
+              }} />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Current doc being generated */}
+      {genDocInfo && (
+        <div style={{
+          fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--accent)',
+          letterSpacing: '.1em', textTransform: 'uppercase',
+        }}>
+          正在生成：{genDocInfo.title}
+        </div>
+      )}
+
+      {/* Encouraging message */}
+      <p style={{
+        fontSize: 15, color: 'var(--text)', lineHeight: 1.7, textAlign: 'center',
+        maxWidth: 400, fontWeight: 500,
+        opacity: visible ? 1 : 0, transition: 'opacity 0.4s ease',
+        minHeight: 30,
+      }}>
+        {ENCOURAGE_MSGS[msgIdx]}
+      </p>
+
+      {/* Idea preview */}
+      <p style={{
+        fontSize: 11, color: 'var(--muted)', maxWidth: 380,
+        textAlign: 'center', lineHeight: 1.6,
+        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+        fontFamily: 'var(--font-mono)', letterSpacing: '.02em',
+      }}>
+        &ldquo;{ideaText.trim().slice(0, 100)}{ideaText.trim().length > 100 ? '...' : ''}&rdquo;
+      </p>
+
+      {/* Elapsed time */}
+      <span style={{
+        fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)',
+        letterSpacing: '.06em',
+      }}>
+        已用时 {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
+      </span>
+
+      <style>{`
+        @keyframes orbit-0 { from { transform: rotate(0deg) translateX(42px) rotate(0deg); } to { transform: rotate(360deg) translateX(42px) rotate(-360deg); } }
+        @keyframes orbit-1 { from { transform: rotate(120deg) translateX(36px) rotate(-120deg); } to { transform: rotate(480deg) translateX(36px) rotate(-480deg); } }
+        @keyframes orbit-2 { from { transform: rotate(240deg) translateX(48px) rotate(-240deg); } to { transform: rotate(600deg) translateX(48px) rotate(-600deg); } }
+      `}</style>
+    </div>
+  );
+}
+
 // ── Product Brief ─────────────────────────────────────────────────────────────
 
 function ProductBrief({ ideaText, aiData }: { ideaText: string; aiData: AIBriefData | null }) {
@@ -315,6 +468,20 @@ const DOC_TIPS: Record<string, string[]> = {
   tech: ['正在设计技术架构...', '评估技术可行性中...', '规划实现路径...'],
   finance: ['正在计算营收预测...', '构建财务模型中...', '评估盈亏平衡点...'],
 };
+
+// Engaging messages for the main loading state
+const ENCOURAGE_MSGS = [
+  '每一个好产品，都从一个想法开始...',
+  '你的想法很有潜力，AI 正在认真分析',
+  '好想法值得被认真对待，我们正在深挖每个细节',
+  'AI 正在同时调用多个专家视角评估你的产品',
+  '市场分析、用户洞察、技术架构、财务模型 — 同步进行中',
+  '再给 AI 一点时间，它在帮你做专业的可行性判断',
+  '深度分析正在进行，比你自己调研 3 天还全面',
+  '马上就好，你的产品分析报告正在生成中...',
+  '独立开发者最缺的是方向感，这份报告就是你的指南针',
+  '我们在帮你发现别人看不到的机会和风险',
+];
 
 function RotatingTips({ docId, color }: { docId: string; color: string }) {
   const [index, setIndex] = useState(0);

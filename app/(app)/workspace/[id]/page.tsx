@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { WorkspaceLayout } from '@/components/workspace/WorkspaceLayout';
 import { useWorkspaceStore } from '@/store/workspace';
 import { EXAMPLES } from '@/components/landing/example-data';
+import { useTrack } from '@/lib/analytics/useTrack';
 
 export default function WorkspacePage({
   params,
@@ -13,6 +14,9 @@ export default function WorkspacePage({
 }) {
   const router = useRouter();
   const store = useWorkspaceStore();
+  const track = useTrack();
+
+  useEffect(() => { track('page_view', { page: 'workspace' }); }, [track]);
   const [idea, setIdea] = useState<{ id: string; content: string } | null>(null);
   const [exampleDocs, setExampleDocs] = useState<Record<string, string> | null>(null);
   const [notFoundId, setNotFoundId] = useState<string | null>(null);

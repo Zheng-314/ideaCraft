@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { verifyPassword, setSessionCookie } from '@/lib/auth';
+import { track } from '@/lib/analytics/track';
 
 export async function POST(request: NextRequest) {
   let body: { email?: string; password?: string };
@@ -23,6 +24,7 @@ export async function POST(request: NextRequest) {
   }
 
   await setSessionCookie(user.id);
+  track({ name: 'auth_login', props: { userId: user.id }, userId: user.id });
 
   return NextResponse.json({
     success: true,

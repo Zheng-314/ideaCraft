@@ -21,6 +21,7 @@ interface PptResult {
   audience: string;
   positioning: string;
   slides: Array<{ title: string; bullets: string[] }>;
+  html: string;
 }
 
 interface ImageResult {
@@ -29,6 +30,7 @@ interface ImageResult {
   colorPalette: string;
   logoPrompt: string;
   posterPrompt: string;
+  posterHtml: string;
 }
 
 interface PromptResult {
@@ -181,57 +183,75 @@ export function BetaTools({ ideaText, compact }: BetaToolsProps) {
         {/* IMAGE PANEL */}
         {activeTab === 'image' && (
           <div>
-            <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 16, lineHeight: 1.6 }}>
-              基于你的产品想法，AI 将生成品牌名、口号、配色方案，以及可直接用于 Midjourney / DALL·E 的 Logo 和宣传海报提示词。
-            </p>
-            <button onClick={() => generate('image')} disabled={loading !== null || access === null} style={btnStyle(false)}>
-              {loading === 'image' ? '生成中...' : isLocked ? '升级 Pro 解锁' : '生成品牌素材'}
-            </button>
-            {image && <ImageResultView data={image} copied={copied} onCopy={copyText} />}
+            {loading === 'image' ? (
+              <GeneratingOverlay label="品牌素材" />
+            ) : (
+              <>
+                <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 16, lineHeight: 1.6 }}>
+                  基于你的产品想法，AI 将生成品牌名、口号、配色方案，以及可直接用于 Midjourney / DALL·E 的 Logo 和宣传海报提示词。
+                </p>
+                <button onClick={() => generate('image')} disabled={loading !== null || access === null} style={btnStyle(false)}>
+                  {isLocked ? '升级 Pro 解锁' : '生成品牌素材'}
+                </button>
+                {image && <ImageResultView data={image} copied={copied} onCopy={copyText} />}
+              </>
+            )}
           </div>
         )}
 
         {/* PPT PANEL */}
         {activeTab === 'ppt' && (
           <div>
-            <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 16, lineHeight: 1.6 }}>
-              选择演示类型，AI 将生成完整的 PPT 大纲，包含每页标题和核心要点。
-            </p>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-              {(['pitch', 'explain'] as const).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => { setPptMode(m); setPpt(null); }}
-                  style={{
-                    padding: '7px 14px', borderRadius: 7, fontSize: 13, cursor: 'pointer',
-                    border: pptMode === m ? '1.5px solid var(--accent)' : '1px solid var(--border2)',
-                    background: pptMode === m ? 'rgba(245,166,35,0.08)' : 'none',
-                    color: pptMode === m ? 'var(--accent)' : 'var(--text2)',
-                    fontFamily: 'var(--font-body)', fontWeight: pptMode === m ? 600 : 400,
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  {m === 'pitch' ? '💰 融资路演' : '📋 产品讲解'}
+            {loading === 'ppt' ? (
+              <GeneratingOverlay label={pptMode === 'pitch' ? '融资路演 PPT' : '产品讲解 PPT'} />
+            ) : (
+              <>
+                <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 16, lineHeight: 1.6 }}>
+                  选择演示类型，AI 将生成完整的 HTML 演示文稿，支持键盘翻页。
+                </p>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+                  {(['pitch', 'explain'] as const).map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => { setPptMode(m); setPpt(null); }}
+                      style={{
+                        padding: '7px 14px', borderRadius: 7, fontSize: 13, cursor: 'pointer',
+                        border: pptMode === m ? '1.5px solid var(--accent)' : '1px solid var(--border2)',
+                        background: pptMode === m ? 'rgba(245,166,35,0.08)' : 'none',
+                        color: pptMode === m ? 'var(--accent)' : 'var(--text2)',
+                        fontFamily: 'var(--font-body)', fontWeight: pptMode === m ? 600 : 400,
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      {m === 'pitch' ? '融资路演' : '产品讲解'}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => generate('ppt')} disabled={loading !== null || access === null} style={btnStyle(false)}>
+                  {isLocked ? '升级 Pro 解锁' : `生成${pptMode === 'pitch' ? '融资路演' : '产品讲解'} 演示`}
                 </button>
-              ))}
-            </div>
-            <button onClick={() => generate('ppt')} disabled={loading !== null || access === null} style={btnStyle(false)}>
-              {loading === 'ppt' ? '生成中...' : isLocked ? '升级 Pro 解锁' : `生成${pptMode === 'pitch' ? '融资路演' : '产品讲解'} PPT`}
-            </button>
-            {ppt && <PptResultView data={ppt} />}
+                {ppt && <PptResultView data={ppt} />}
+              </>
+            )}
           </div>
         )}
 
         {/* PROMPT PANEL */}
         {activeTab === 'prompt' && (
           <div>
-            <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 16, lineHeight: 1.6 }}>
-              生成一份工程化的 AI 开发提示词包，包含系统提示词、用户提示词、技术约束和交付物清单，可直接交给 Claude 或其他 AI 开始开发。
-            </p>
-            <button onClick={() => generate('prompt')} disabled={loading !== null || access === null} style={btnStyle(false)}>
-              {loading === 'prompt' ? '生成中...' : isLocked ? '升级 Pro 解锁' : '生成开发提示词包'}
-            </button>
-            {prompt && <PromptResultView data={prompt} copied={copied} onCopy={copyText} />}
+            {loading === 'prompt' ? (
+              <GeneratingOverlay label="开发提示词包" />
+            ) : (
+              <>
+                <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 16, lineHeight: 1.6 }}>
+                  生成一份工程化的 AI 开发提示词包，包含系统提示词、用户提示词、技术约束和交付物清单，可直接交给 Claude 或其他 AI 开始开发。
+                </p>
+                <button onClick={() => generate('prompt')} disabled={loading !== null || access === null} style={btnStyle(false)}>
+                  {isLocked ? '升级 Pro 解锁' : '生成开发提示词包'}
+                </button>
+                {prompt && <PromptResultView data={prompt} copied={copied} onCopy={copyText} />}
+              </>
+            )}
           </div>
         )}
       </div>
@@ -262,8 +282,22 @@ function CopyButton({ text, id, copied, onCopy }: { text: string; id: string; co
 }
 
 function ImageResultView({ data, copied, onCopy }: { data: ImageResult; copied: string | null; onCopy: (t: string, k: string) => void }) {
+  function openPoster() {
+    const blob = new Blob([data.posterHtml], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+  }
+
   return (
     <div style={{ marginTop: 20, display: 'grid', gap: 12 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+        <button onClick={openPoster} style={{
+          padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+          border: 'none', background: 'var(--accent)', color: '#000', fontFamily: 'var(--font-body)',
+        }}>
+          打开海报 →
+        </button>
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <InfoBlock label="品牌名" value={data.brandName} />
         <InfoBlock label="口号" value={data.tagline} />
@@ -276,6 +310,12 @@ function ImageResultView({ data, copied, onCopy }: { data: ImageResult; copied: 
 }
 
 function PptResultView({ data }: { data: PptResult }) {
+  function openPresentation() {
+    const blob = new Blob([data.html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+  }
+
   return (
     <div style={{ marginTop: 20 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
@@ -283,6 +323,15 @@ function PptResultView({ data }: { data: PptResult }) {
         <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 11, fontFamily: 'var(--font-mono)', background: data.mode === 'pitch' ? 'rgba(245,166,35,0.12)' : 'rgba(80,140,220,0.12)', color: data.mode === 'pitch' ? 'var(--accent)' : '#5a9fd4' }}>
           {data.mode === 'pitch' ? '融资路演' : '产品讲解'}
         </span>
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+        <button onClick={openPresentation} style={{
+          padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+          border: 'none', background: 'var(--accent)', color: '#000', fontFamily: 'var(--font-body)',
+        }}>
+          打开演示 →
+        </button>
+        <CopyButton text={data.html} id="ppt-html" copied={null} onCopy={() => {}} />
       </div>
       <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 4 }}>受众：{data.audience}</p>
       <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 16 }}>定位：{data.positioning}</p>
@@ -357,6 +406,80 @@ function ListBlock({ label, items }: { label: string; items: string[] }) {
           <li key={i} style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.5 }}>{item}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function GeneratingOverlay({ label }: { label: string }) {
+  const tips = [
+    '正在构思演示结构...',
+    'AI 在组织核心要点...',
+    '设计演示风格...',
+    '生成幻灯片页面...',
+    '即将完成...',
+  ];
+  const [tipIdx, setTipIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => {
+        setTipIdx(i => (i + 1) % tips.length);
+        setVisible(true);
+      }, 300);
+    }, 2200);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column', alignItems: 'center',
+      justifyContent: 'center', padding: '48px 20px', gap: 20,
+    }}>
+      {/* Spinner */}
+      <div style={{ position: 'relative', width: 56, height: 56 }}>
+        <div style={{
+          position: 'absolute', inset: 0,
+          border: '2px solid var(--border)', borderTopColor: 'var(--accent)',
+          borderRadius: '50%', animation: 'spin-ring 1s linear infinite',
+        }} />
+        <div style={{
+          position: 'absolute', inset: 6,
+          border: '2px solid transparent', borderBottomColor: 'var(--accent)',
+          borderRadius: '50%', animation: 'spin-ring 1.4s linear infinite reverse',
+        }} />
+        <div style={{
+          position: 'absolute', top: '50%', left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)',
+          animation: 'pulse-dot 1.5s ease-in-out infinite',
+        }} />
+      </div>
+
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+          正在生成{label}
+        </div>
+        <div style={{
+          fontSize: 12, color: 'var(--muted)',
+          opacity: visible ? 1 : 0, transition: 'opacity .3s ease',
+          minHeight: 18,
+        }}>
+          {tips[tipIdx]}
+        </div>
+      </div>
+
+      {/* Animated dots */}
+      <div style={{ display: 'flex', gap: 6 }}>
+        {[0, 1, 2, 3, 4].map(i => (
+          <div key={i} style={{
+            width: 4, height: 4, borderRadius: '50%',
+            background: 'var(--accent)',
+            animation: `pulse-dot 1.2s ease-in-out ${i * 0.15}s infinite`,
+          }} />
+        ))}
+      </div>
     </div>
   );
 }

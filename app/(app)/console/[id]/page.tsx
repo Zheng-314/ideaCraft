@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore } from '@/store/workspace';
 import dynamic from 'next/dynamic';
+import { useTrack } from '@/lib/analytics/useTrack';
 
 const ProductConsole = dynamic(() => import('@/components/console/ProductConsole').then(m => ({ default: m.ProductConsole })), {
   loading: () => <ConsoleLoading />,
@@ -47,7 +48,10 @@ function ConsoleLoading() {
 export default function ConsolePage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
   const store = useWorkspaceStore();
+  const track = useTrack();
   const [ideaId, setIdeaId] = useState<string | null>(null);
+
+  useEffect(() => { track('page_view', { page: 'console' }); }, [track]);
   const [ready, setReady] = useState(false);
 
   // Resolve params first
