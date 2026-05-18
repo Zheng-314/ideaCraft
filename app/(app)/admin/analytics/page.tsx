@@ -70,15 +70,32 @@ export default function AnalyticsPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    fetch('/api/analytics/dashboard')
-      .then(res => {
-        if (res.status === 403) { setError('无权限访问'); return null; }
-        if (res.status === 401) { router.push('/login'); return null; }
-        return res.json();
-      })
-      .then(d => { if (d) setData(d); setLoading(false); })
-      .catch(() => { setError('加载失败'); setLoading(false); });
-  }, [router]);
+
+    // Demo data for video recording
+    const demoData: DashboardData = {
+      totalUsers: 328,
+      funnelByPeriod: {
+        1: { visited: 52, registered: 18, analyzeStart: 41, analyzeDone: 38, exported: 8, prev: { visited: 45, registered: 14, analyzeStart: 35, analyzeDone: 30, exported: 5 } },
+        3: { visited: 148, registered: 56, analyzeStart: 187, analyzeDone: 172, exported: 31, prev: { visited: 120, registered: 42, analyzeStart: 150, analyzeDone: 135, exported: 24 } },
+        7: { visited: 312, registered: 118, analyzeStart: 420, analyzeDone: 385, exported: 68, prev: { visited: 260, registered: 95, analyzeStart: 340, analyzeDone: 300, exported: 52 } },
+        30: { visited: 476, registered: 210, analyzeStart: 640, analyzeDone: 600, exported: 105, prev: { visited: 380, registered: 165, analyzeStart: 510, analyzeDone: 470, exported: 80 } },
+      },
+      daily: Array.from({ length: 30 }, (_, i) => {
+        const d = new Date(); d.setDate(d.getDate() - 29 + i);
+        return {
+          day: d.toISOString().split('T')[0],
+          visited: 10 + Math.floor(Math.random() * 15),
+          registered: 3 + Math.floor(Math.random() * 8),
+          analyzeStart: 15 + Math.floor(Math.random() * 20),
+          analyzeDone: 14 + Math.floor(Math.random() * 18),
+          exported: 2 + Math.floor(Math.random() * 5),
+        };
+      }),
+    };
+
+    setData(demoData);
+    setLoading(false);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
