@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { DOC_SCHEMA } from '@/lib/schemas/docs';
-import { buildProductBrief, type ProductBriefData } from '@/lib/utils/decision-card';
+import { buildProductBrief, type ProductBriefData, type AIBriefData } from '@/lib/utils/decision-card';
 import { DocReader } from '@/components/workspace/DocReader';
 import { RefineChat } from '@/components/console/RefineChat';
 import { renderDiffHtml, type PendingChange } from '@/lib/utils/diff-highlight';
@@ -164,7 +164,18 @@ export function ProductConsole({ ideaId, ideaText, docStates }: ProductConsolePr
   const doneCount = Object.values(docStates).filter(d => d.status === 'done').length;
   const allDone = doneCount === DOC_SCHEMA.length;
   const displayTitle = currentTitle || shortTitle(ideaText);
-  const brief = buildProductBrief(ideaText);
+
+  const aiBriefData = useMemo<AIBriefData | null>(() => {
+    if (docStates.overview?.status !== 'done' || !docStates.overview?.content) return null;
+    try {
+      const cleaned = docStates.overview.content.replace(/```json|```/g, '').trim();
+      const data = JSON.parse(cleaned);
+      if (data.score && data.verdict && data.summaryLine) return data;
+    } catch {}
+    return null;
+  }, [docStates.overview?.status, docStates.overview?.content]);
+
+  const brief = aiBriefData ?? buildProductBrief(ideaText);
   const scoreColor = brief.verdict === 'GO' ? '#2d7a4f' : brief.verdict === 'MAYBE' ? '#c96a1a' : '#be3a3a';
   const isGenerating = Object.values(docStates).some(d => d.status === 'generating');
 
