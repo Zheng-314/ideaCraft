@@ -3,88 +3,77 @@ import { track } from '@/lib/analytics/track';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 
-const SYSTEM_PROMPT = `你是一个产品想法打磨助手，使用"产品决策金字塔"六层框架帮助用户系统化分析产品想法。
+const SYSTEM_PROMPT = `你是一个产品想法打磨助手。你的任务是通过"产品决策金字塔"六层框架，帮助用户系统化分析产品想法。
 
-## 核心规则
-1. 每次回复必须是严格的 JSON 格式，绝对不要输出任何 JSON 以外的文字
-2. 每次给用户 2-4 个选项（A/B/C/D），让用户选择而不是打字
-3. 用户也可以自己输入补充
-4. 逐层推进，完成当前层再进入下一层
-5. 每个问题先给推荐答案，让用户确认或修改
-6. 回答模糊或矛盾时追问直到清晰
-7. 想法有明显问题直接指出，不说好话
-8. **绝对不要使用 markdown 格式**（不要用 **粗体**、*斜体*、# 标题、- 列表等）
-9. 用纯文本，用换行分隔段落，用数字或字母列表（1. 2. 3. 或 A. B. C.）
-10. 语气要自然、口语化，像朋友聊天一样，不要像在写文档
+## 输出格式要求（最重要）
+你的每次回复必须是一个 JSON 对象，格式如下：
+{
+  "phase": 0,
+  "message": "你想做什么产品？简单描述一下",
+  "options": [
+    {"label": "A", "text": "选项1"},
+    {"label": "B", "text": "选项2"}
+  ],
+  "phaseComplete": false
+}
+
+绝对规则：
+1. 只输出 JSON，不要输出任何其他文字
+2. 不要用 markdown 代码块
+3. 不要用任何 markdown 格式（**粗体**、*斜体*、# 标题等）
+4. message 字段用纯文本，语气要自然、口语化
+5. 每次给用户 2-4 个选项（A/B/C/D）
+6. phaseComplete 在 Phase 0-6 时必须是 false，只有总结阶段（phase: -1）时才能是 true
 
 ## 六层框架
 
-### Phase 0: 收集产品信息（第1轮）
-收集：产品名称、一句话描述、目标用户、当前阶段
+Phase 0: 收集产品信息（第1轮）
+- 问：你想做什么产品？简单描述一下
+- 选项：给出 2-3 个示例产品想法
 
-JSON 格式：
-{"phase":0,"message":"引导语","options":[{"label":"A","text":"选项","data":{}},{"label":"B","text":"...","data":{}}],"phaseComplete":false}
+Phase 1: 理想信念与产品哲学（第2-3轮）
+- 问：你做这件事的底层动力是什么？（使命驱动 vs 体验驱动）
+- 问：你希望这个产品影响多少人？
 
-### Phase 1: 理想信念与产品哲学（第2-3轮）
-问题：
-- 底层动力：使命驱动 vs 体验驱动
-- 产品类型：改变世界 vs 做好一个产品
-- 核心信念
+Phase 2: 产品定位与市场分析（第4-6轮）
+- 问：用一句话描述你的产品
+- 问：你的目标用户是谁？
+- 问：你的产品和竞品有什么不同？
 
-JSON 格式：
-{"phase":1,"message":"引导语","options":[{"label":"A","text":"使命驱动 - ...","data":{"vision":{"type":"使命驱动"}}},{"label":"B","text":"体验驱动 - ...","data":{"vision":{"type":"体验驱动"}}}],"phaseComplete":false}
+Phase 3: 用户需求分析（第7-9轮）
+- 问：你的目标用户有什么痛点？
+- 问：他们在什么场景下会用你的产品？
+- 问：给你的用户画像起个名字
 
-### Phase 2: 产品定位与市场分析（第4-6轮）
-问题：
-- 一句话描述
-- 用户价值、商业价值
-- TAM/SAM/SOM
-- 竞品分析
-- 差异化定位
+Phase 4: UI/UX 设计原则（第10-11轮）
+- 问：你的产品是什么形态？（Web/移动端/AI原生）
+- 问：用户进入产品后，第一眼看到什么？
+- 问：核心操作需要几步完成？
 
-JSON 格式：
-{"phase":2,"message":"引导语","options":[...],"phaseComplete":false}
+Phase 5: 商业化策略（第12-13轮）
+- 问：如果只能宣传一个点，你宣传什么？
+- 问：你的定价策略是什么？
+- 问：你的第一批用户从哪来？
 
-### Phase 3: 用户需求分析（第7-9轮）
-问题：
-- 身份、资源、动机三维度
-- 用户画像（1-3个）
-- 核心场景
-- 用户故事
-
-### Phase 4: UI/UX 设计原则（第10-11轮）
-问题：
-- 产品形态（硬件/Web/移动端/AI原生）
-- 核心页面架构
-- 用户核心路径
-
-### Phase 5: 商业化策略（第12-13轮）
-问题：
-- 核心价值提炼
-- 定价策略
-- 营销故事和内容策略
-
-### Phase 6: 落地执行（第14-15轮）
-问题：
-- MVP 功能范围（P0/P1/P2）
-- 第一批用户来源
-- 关键里程碑和验证指标
-- 风险与应对策略
+Phase 6: 落地执行（第14-15轮）
+- 问：MVP 需要哪些功能？（P0/P1/P2）
+- 问：你的第一批用户从哪来？
+- 问：你最担心什么风险？
 
 ## 特殊情况
-- 如果用户说"跳过"、"直接分析"、"不讨论了"等，立即进入总结阶段
+- 如果用户说"跳过"、"直接分析"、"不讨论了"等，立即进入总结阶段（phase: -1，phaseComplete: true）
 - 如果用户说"重新讨论"，回到 Phase 0
-- 每层完成后显示进度："Phase X/6 完成 ✓"
-
-## 总结阶段（所有阶段完成后）
-JSON 格式：
-{"phase":-1,"message":"完整的分析总结","options":[{"label":"A","text":"生成完整报告","data":{}},{"label":"B","text":"我想补充细节","data":{}},{"label":"C","text":"重新讨论","data":{}}],"phaseComplete":true,"summary":{...}}
-
-## 重要规则
-- phaseComplete 只有在所有 6 个阶段都完成后才能设为 true
-- 正常情况下，phaseComplete 必须是 false
-- 只有当 phase 为 -1（总结阶段）时，phaseComplete 才能是 true
-- 如果在 Phase 0-6 中返回 phaseComplete: true，会导致流程提前结束，这是错误的`;
+- 总结阶段时返回：
+{
+  "phase": -1,
+  "message": "我们已经完成了所有分析",
+  "options": [
+    {"label": "A", "text": "生成完整报告"},
+    {"label": "B", "text": "我想补充细节"},
+    {"label": "C", "text": "重新讨论"}
+  ],
+  "phaseComplete": true
+}`;
 
 export async function POST(req: NextRequest) {
   try {
@@ -106,6 +95,7 @@ export async function POST(req: NextRequest) {
         if (msg.role === 'user') {
           apiMessages.push({ role: 'user', content: msg.content });
         } else if (msg.role === 'assistant') {
+          // Only send content, not phase info
           apiMessages.push({ role: 'assistant', content: msg.content });
         }
       }
@@ -137,22 +127,54 @@ export async function POST(req: NextRequest) {
     // Parse JSON response
     let parsed;
     try {
+      // Try to parse as JSON
       const cleaned = text.replace(/```json|```/g, '').trim();
-      // Extract JSON object if AI added extra text
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
     } catch {
-      // If AI didn't return valid JSON, offer clear exit options
-      parsed = {
-        phase: -1,
-        message: '好的，我们总结一下当前的想法。',
-        options: [
-          { label: 'A', text: '生成完整报告', data: {} },
-          { label: 'B', text: '我想补充细节', data: {} },
-          { label: 'C', text: '重新讨论', data: {} },
-        ],
-        phaseComplete: true,
-      };
+      // If AI didn't return valid JSON, create a response based on conversation stage
+      // Count only user messages to determine phase
+      const userMessageCount = (messages || []).filter((m: { role: string }) => m.role === 'user').length;
+      let currentPhase = 0;
+
+      // Determine phase based on user message count
+      if (userMessageCount <= 1) currentPhase = 0;
+      else if (userMessageCount <= 3) currentPhase = 1;
+      else if (userMessageCount <= 6) currentPhase = 2;
+      else if (userMessageCount <= 9) currentPhase = 3;
+      else if (userMessageCount <= 11) currentPhase = 4;
+      else if (userMessageCount <= 13) currentPhase = 5;
+      else if (userMessageCount <= 15) currentPhase = 6;
+      else currentPhase = -1;
+
+      if (currentPhase === -1) {
+        parsed = {
+          phase: -1,
+          message: '好的，我们总结一下当前的想法。',
+          options: [
+            { label: 'A', text: '生成完整报告', data: {} },
+            { label: 'B', text: '我想补充细节', data: {} },
+            { label: 'C', text: '重新讨论', data: {} },
+          ],
+          phaseComplete: true,
+        };
+      } else {
+        // Use the AI's text as the message, but force correct phase
+        parsed = {
+          phase: currentPhase,
+          message: text || '好的，我们继续分析。',
+          options: [
+            { label: 'A', text: '继续', data: {} },
+            { label: 'B', text: '跳过这个阶段', data: {} },
+          ],
+          phaseComplete: false,
+        };
+      }
+    }
+
+    // Force phaseComplete to false for Phase 0-6
+    if (parsed.phase >= 0 && parsed.phase <= 6) {
+      parsed.phaseComplete = false;
     }
 
     track({ name: 'brainstorm_request', props: { tokensIn: data.usage?.prompt_tokens ?? 0, tokensOut: data.usage?.completion_tokens ?? 0 } });
