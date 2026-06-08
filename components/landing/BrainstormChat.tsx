@@ -6,15 +6,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 interface Option {
   label: string;
   text: string;
-  data?: Record<string, unknown>;
+  update: string;
 }
 
 interface Message {
   role: 'user' | 'assistant';
   content: string;
   options?: Option[];
-  phase?: number;
-  phaseComplete?: boolean;
 }
 
 interface BrainstormChatProps {
@@ -23,59 +21,12 @@ interface BrainstormChatProps {
   onCancel: () => void;
 }
 
-const PHASE_NAMES = [
-  '收集产品信息',
-  '理想信念与产品哲学',
-  '产品定位与市场分析',
-  '用户需求分析',
-  'UI/UX 设计原则',
-  '商业化策略',
-  '落地执行',
-];
-
-// 清理 markdown 格式，让文字更干净
-function formatMessage(text: string): string {
-  if (!text) return '';
-
-  // 移除 markdown 格式
-  let cleaned = text
-    // 移除 **粗体** → 粗体
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    // 移除 *斜体* → 斜体
-    .replace(/\*(.*?)\*/g, '$1')
-    // 移除 __粗体__ → 粗体
-    .replace(/__(.*?)__/g, '$1')
-    // 移除 _斜体_ → 斜体
-    .replace(/_(.*?)_/g, '$1')
-    // 移除 ~~删除线~~ → 删除线
-    .replace(/~~(.*?)~~/g, '$1')
-    // 移除 `代码` → 代码
-    .replace(/`(.*?)`/g, '$1')
-    // 移除 [链接](url) → 链接
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    // 移除 # 标题
-    .replace(/^#{1,6}\s+/gm, '')
-    // 移除 - 无序列表
-    .replace(/^\s*[-*+]\s+/gm, '• ')
-    // 移除 1. 有序列表
-    .replace(/^\s*\d+\.\s+/gm, '')
-    // 移除 > 引用
-    .replace(/^>\s+/gm, '')
-    // 移除多余空行
-    .replace(/\n{3,}/g, '\n\n')
-    // 移除首尾空白
-    .trim();
-
-  return cleaned;
-}
-
 export function BrainstormChat({ initialIdea, onComplete, onCancel }: BrainstormChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [refinedIdea, setRefinedIdea] = useState(initialIdea);
   const [input, setInput] = useState('');
-  const [currentPhase, setCurrentPhase] = useState(0);
-  const [isComplete, setIsComplete] = useState(false);
+  const [ready, setReady] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -110,19 +61,11 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
         role: 'assistant',
         content: data.message,
         options: data.options,
-        phase: data.phase,
-        phaseComplete: data.phaseComplete,
       };
       setMessages(prev => [...prev, aiMsg]);
 
-      // Update phase
-      if (data.phase !== undefined && data.phase >= 0) {
-        setCurrentPhase(data.phase);
-      }
-
-      // Check if complete (only when phase is -1, meaning summary stage)
-      if (data.phaseComplete && data.phase === -1) {
-        setIsComplete(true);
+      if (data.ready) {
+        setReady(true);
       }
     } catch {
       setMessages(prev => [...prev, { role: 'assistant', content: '网络错误，请重试', options: [] }]);
@@ -135,8 +78,8 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
     const userMsg: Message = { role: 'user', content: `${option.label}. ${option.text}` };
     setMessages(prev => [...prev, userMsg]);
 
-    // Exit options when complete
-    if (isComplete) {
+    // Exit options when ready
+    if (ready) {
       if (option.label === 'A') {
         // Start analysis
         onComplete(refinedIdea);
@@ -144,7 +87,7 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
       }
       if (option.label === 'B') {
         // Unlock input for custom details
-        setIsComplete(false);
+        setReady(false);
         setMessages(prev => [...prev, { role: 'assistant', content: '好的，请在下方输入你想补充的内容：', options: [] }]);
         setTimeout(() => inputRef.current?.focus(), 100);
         return;
@@ -153,17 +96,16 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
         // Restart
         setMessages([]);
         setRefinedIdea(initialIdea);
-        setIsComplete(false);
-        setCurrentPhase(0);
+        setReady(false);
         sendMessage(initialIdea, []);
         return;
       }
     }
 
-    // Update refined idea with data from option
-    if (option.data) {
+    // Update refined idea
+    if (option.update) {
       setRefinedIdea(prev => {
-        const updated = prev + '\n' + JSON.stringify(option.data);
+        const updated = prev + '\n' + option.update;
         return updated.trim();
       });
     }
@@ -194,7 +136,7 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
         borderRadius: 14,
         overflow: 'hidden',
         display: 'flex', flexDirection: 'column',
-        maxHeight: 520,
+        maxHeight: 460,
       }}
     >
       {/* Header */}
@@ -207,7 +149,7 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)', animation: 'pulse-dot 2s infinite' }} />
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text2)', letterSpacing: '.06em' }}>
-            产品决策金字塔 · Phase {currentPhase}/6
+            头脑风暴模式
           </span>
         </div>
         <button onClick={onCancel} style={{
@@ -218,51 +160,11 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
         </button>
       </div>
 
-      {/* Progress bar */}
-      <div style={{
-        height: 3,
-        background: 'var(--border)',
-        position: 'relative',
-      }}>
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${(currentPhase / 6) * 100}%` }}
-          transition={{ duration: 0.3 }}
-          style={{
-            height: '100%',
-            background: 'var(--accent)',
-            borderRadius: '0 2px 2px 0',
-          }}
-        />
-      </div>
-
-      {/* Phase indicator */}
-      {currentPhase >= 0 && currentPhase < PHASE_NAMES.length && (
-        <div style={{
-          padding: '6px 18px',
-          background: 'var(--accent-dim)',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex', alignItems: 'center', gap: 6,
-        }}>
-          <span style={{ fontSize: 10, color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-            PHASE {currentPhase}
-          </span>
-          <span style={{ fontSize: 11, color: 'var(--text2)' }}>
-            {PHASE_NAMES[currentPhase]}
-          </span>
-          {currentPhase > 0 && (
-            <span style={{ fontSize: 10, color: 'var(--muted)', marginLeft: 'auto' }}>
-              ✓ 已完成 {currentPhase} 层
-            </span>
-          )}
-        </div>
-      )}
-
       {/* Messages */}
       <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         {messages.length === 0 && !loading && (
           <p style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'center', padding: '20px 0' }}>
-            AI 正在分析你的产品想法...
+            AI 正在思考...
           </p>
         )}
 
@@ -279,7 +181,7 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
               fontSize: 13, lineHeight: 1.65,
               border: msg.role === 'user' ? 'none' : '1px solid var(--border)',
             }}>
-              {formatMessage(msg.content)}
+              {msg.content}
             </div>
 
             {/* Options as buttons */}
@@ -350,7 +252,7 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') handleCustomInput(); }}
-          placeholder={isComplete ? '请选择上方的选项' : '或者自己补充...'}
+          placeholder={ready ? '请选择上方的选项' : '或者自己补充...'}
           disabled={loading}
           style={{
             flex: 1, padding: '6px 10px', borderRadius: 6,
