@@ -78,7 +78,13 @@ JSON 格式：
 
 ## 总结阶段（所有阶段完成后）
 JSON 格式：
-{"phase":-1,"message":"完整的分析总结","options":[{"label":"A","text":"生成完整报告","data":{}},{"label":"B","text":"我想补充细节","data":{}},{"label":"C","text":"重新讨论","data":{}}],"phaseComplete":true,"summary":{...}}`;
+{"phase":-1,"message":"完整的分析总结","options":[{"label":"A","text":"生成完整报告","data":{}},{"label":"B","text":"我想补充细节","data":{}},{"label":"C","text":"重新讨论","data":{}}],"phaseComplete":true,"summary":{...}}
+
+## 重要规则
+- phaseComplete 只有在所有 6 个阶段都完成后才能设为 true
+- 正常情况下，phaseComplete 必须是 false
+- 只有当 phase 为 -1（总结阶段）时，phaseComplete 才能是 true
+- 如果在 Phase 0-6 中返回 phaseComplete: true，会导致流程提前结束，这是错误的`;
 
 export async function POST(req: NextRequest) {
   try {

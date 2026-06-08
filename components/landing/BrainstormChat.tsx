@@ -120,8 +120,8 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
         setCurrentPhase(data.phase);
       }
 
-      // Check if complete
-      if (data.phaseComplete) {
+      // Check if complete (only when phase is -1, meaning summary stage)
+      if (data.phaseComplete && data.phase === -1) {
         setIsComplete(true);
       }
     } catch {
