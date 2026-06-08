@@ -133,11 +133,20 @@ export async function POST(req: NextRequest) {
       parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
     } catch {
       // If AI didn't return valid JSON, create a response based on conversation stage
-      // Count only user messages to determine phase
-      const userMessageCount = (messages || []).filter((m: { role: string }) => m.role === 'user').length;
+      // Count only user messages (excluding the initial idea) to determine phase
+      const userMessages = (messages || []).filter((m: { role: string }) => m.role === 'user');
+      const userMessageCount = userMessages.length;
       let currentPhase = 0;
 
       // Determine phase based on user message count
+      // Phase 0: 1 user message (initial idea)
+      // Phase 1: 2-3 user messages
+      // Phase 2: 4-6 user messages
+      // Phase 3: 7-9 user messages
+      // Phase 4: 10-11 user messages
+      // Phase 5: 12-13 user messages
+      // Phase 6: 14-15 user messages
+      // Summary: 16+ user messages
       if (userMessageCount <= 1) currentPhase = 0;
       else if (userMessageCount <= 3) currentPhase = 1;
       else if (userMessageCount <= 6) currentPhase = 2;
