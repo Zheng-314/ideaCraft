@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth';
 import { track } from '@/lib/analytics/track';
+import { checkAndConsumeQuota } from '@/lib/utils/quota';
 
 export async function POST(request: NextRequest) {
   const userId = await getSessionUserId();
@@ -20,6 +21,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: '描述太短了' }, { status: 400 });
   }
 
+  // 配额检查（原子性，防并发双花）
+  const quota = await checkAndConsumeQuota(userId);
+  if (!quota.allowed) {
+    return NextResponse.json({
+      error: 'quota_exhausted',
+      message: '本月免费分析已用完，请升级 Pro 或购买分析次数',
+    }, { status: 402 });
+  }
+
   const idea = await prisma.idea.create({
     data: {
       userId,
@@ -29,7 +39,14 @@ export async function POST(request: NextRequest) {
   });
 
   track({ name: 'idea_created', props: { ideaId: idea.id, contentLength: content.trim().length }, userId });
-  return NextResponse.json({ id: idea.id });
+  return NextResponse.json({
+    id: idea.id,
+    quota: {
+      remaining: quota.remaining,
+      credits: quota.credits,
+      isPro: quota.isPro,
+    },
+  });
 }
 
 export async function GET() {

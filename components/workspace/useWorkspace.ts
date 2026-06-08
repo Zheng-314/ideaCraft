@@ -38,9 +38,22 @@ export function useWorkspace(ideaId: string, ideaText: string, exampleDocs?: Rec
       const overviewDoc = DOC_SCHEMA[0];
       const otherDocs = DOC_SCHEMA.slice(1);
 
-      const overviewPromise = new Promise<void>(resolve => {
-        streamDoc(ideaId, overviewDoc.id, 0, DOC_SCHEMA.length).then(() => resolve());
-      });
+      await streamDoc(ideaId, overviewDoc.id, 0, DOC_SCHEMA.length);
+
+      // 总览生成完毕后，检查配额再决定是否生成其余报告
+      if (!ideaId.startsWith('anon_')) {
+        try {
+          const res = await fetch('/api/entitlements');
+          const data = await res.json();
+          if (data.quota && !data.quota.allowed && !data.quota.isPro) {
+            // 配额用尽，只生成总览
+            store.markPartialComplete?.();
+            return;
+          }
+        } catch {
+          // 网络错误，继续生成（降级行为）
+        }
+      }
 
       const otherPromises = otherDocs.map((doc, i) =>
         new Promise<void>(resolve => {
@@ -51,7 +64,7 @@ export function useWorkspace(ideaId: string, ideaText: string, exampleDocs?: Rec
         })
       );
 
-      await Promise.all([overviewPromise, ...otherPromises]);
+      await Promise.all(otherPromises);
       store.markComplete();
     }
 

@@ -10,6 +10,7 @@ import { ContentViewer } from './ContentViewer';
 import { ProgressBar } from './ProgressBar';
 import { Nav } from '@/components/Nav';
 import { DOC_SCHEMA } from '@/lib/schemas/docs';
+import { QuotaIndicator } from './QuotaIndicator';
 
 interface WorkspaceLayoutProps {
   ideaId: string;
@@ -93,6 +94,16 @@ export function WorkspaceLayout({ ideaId, ideaText, exampleDocs }: WorkspaceLayo
   const isAnonymous = ideaId.startsWith('anon_');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [migrating, setMigrating] = useState(false);
+  const [quotaInfo, setQuotaInfo] = useState<{ allowed: boolean; remaining: number; credits: number; isPro: boolean } | null>(null);
+
+  // 获取用户配额信息
+  useEffect(() => {
+    if (isAnonymous || isExample) return;
+    fetch('/api/entitlements')
+      .then(r => r.json())
+      .then(data => { if (data.quota) setQuotaInfo(data.quota); })
+      .catch(() => {});
+  }, [isAnonymous, isExample]);
 
   // Initialize store for example data — sets all docs to 'done' immediately
   useEffect(() => {
@@ -255,6 +266,15 @@ export function WorkspaceLayout({ ideaId, ideaText, exampleDocs }: WorkspaceLayo
           {/* Spacer pushes footer to bottom */}
           <div style={{ flex: 1 }} />
 
+          {/* 配额指示器 */}
+          {!isAnonymous && !isExample && quotaInfo && (
+            <QuotaIndicator
+              remaining={quotaInfo.remaining}
+              credits={quotaInfo.credits}
+              isPro={quotaInfo.isPro}
+            />
+          )}
+
           {/* Footer — complete */}
           {isComplete && (
             <div style={{ padding: '14px 16px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 7, flexShrink: 0 }}>
@@ -314,6 +334,7 @@ export function WorkspaceLayout({ ideaId, ideaText, exampleDocs }: WorkspaceLayo
             docStates={docStates}
             isComplete={isComplete}
             isAnonymous={isAnonymous}
+            hasQuota={quotaInfo?.allowed ?? true}
             onSelectDoc={handleSelectDoc}
             onRetry={(docId) => {
               const index = DOC_SCHEMA.findIndex(d => d.id === docId);

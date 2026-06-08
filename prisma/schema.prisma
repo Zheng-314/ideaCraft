@@ -13,14 +13,41 @@ datasource db {
 }
 
 model User {
-  id                String   @id @default(cuid())
-  email             String   @unique
-  password          String
-  plan              String   @default("free")
-  analysesThisMonth Int      @default(0)
-  monthResetAt      DateTime @default(now())
-  createdAt         DateTime @default(now())
-  ideas             Idea[]
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  password           String
+  plan               String    @default("free")
+  analysesThisMonth  Int       @default(0)
+  monthResetAt       DateTime  @default(now())
+  credits            Int       @default(0)
+  subscriptionEndAt  DateTime?
+  createdAt          DateTime  @default(now())
+
+  // 防滥用字段
+  ip                 String?   // 注册时的 IP
+  emailVerified      Boolean   @default(false) // 邮箱是否验证
+
+  ideas              Idea[]
+  orders             Order[]
+
+  @@index([ip])
+}
+
+model Order {
+  id           String    @id @default(cuid())
+  userId       String
+  type         String    // "subscription" | "credit_pack"
+  amount       Int       // 金额（分）
+  status       String    @default("pending") // pending | paid | failed
+  productId    String    // "pro_monthly" | "credits_5" | "credits_10" | "credits_30"
+  payjsOrderId String?
+  paidAt       DateTime?
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([payjsOrderId])
+  @@index([status, createdAt])
 }
 
 model Idea {

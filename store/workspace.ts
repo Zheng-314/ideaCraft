@@ -35,6 +35,7 @@ interface WorkspaceStore {
   setActiveDoc: (docId: string | null) => void;
   setProgress: (percent: number) => void;
   markComplete: () => void;
+  markPartialComplete: () => void;
   restoreWorkspace: (ideaId: string, saved: SavedWorkspace) => void;
   setHasHydrated: () => void;
   reset: () => void;
@@ -118,6 +119,24 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                   docStates: s.docStates,
                   editedDocs: s.editedDocs,
                   progressPercent: 100,
+                  savedAt: Date.now(),
+                },
+              }
+            : s.savedWorkspaces,
+        })),
+
+      // 总览生成完毕但未生成全部报告（配额用尽时使用）
+      markPartialComplete: () =>
+        set((s) => ({
+          isGenerating: false,
+          savedWorkspaces: s.ideaId
+            ? {
+                ...s.savedWorkspaces,
+                [s.ideaId]: {
+                  ideaText: s.ideaText,
+                  docStates: s.docStates,
+                  editedDocs: s.editedDocs,
+                  progressPercent: s.progressPercent,
                   savedAt: Date.now(),
                 },
               }

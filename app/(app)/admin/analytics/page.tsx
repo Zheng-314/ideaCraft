@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import { AreaChart, Area, ResponsiveContainer } from 'recharts';
 
 interface StepData {
@@ -62,39 +61,27 @@ function MiniSparkline({ data, dataKey, color }: { data: DayData[]; dataKey: str
 }
 
 export default function AnalyticsPage() {
-  const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [days, setDays] = useState(7);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     setLoading(true);
-
-    // Demo data for video recording
-    const demoData: DashboardData = {
-      totalUsers: 328,
-      funnelByPeriod: {
-        1: { visited: 52, registered: 18, analyzeStart: 41, analyzeDone: 38, exported: 8, prev: { visited: 45, registered: 14, analyzeStart: 35, analyzeDone: 30, exported: 5 } },
-        3: { visited: 148, registered: 56, analyzeStart: 187, analyzeDone: 172, exported: 31, prev: { visited: 120, registered: 42, analyzeStart: 150, analyzeDone: 135, exported: 24 } },
-        7: { visited: 312, registered: 118, analyzeStart: 420, analyzeDone: 385, exported: 68, prev: { visited: 260, registered: 95, analyzeStart: 340, analyzeDone: 300, exported: 52 } },
-        30: { visited: 476, registered: 210, analyzeStart: 640, analyzeDone: 600, exported: 105, prev: { visited: 380, registered: 165, analyzeStart: 510, analyzeDone: 470, exported: 80 } },
-      },
-      daily: Array.from({ length: 30 }, (_, i) => {
-        const d = new Date(); d.setDate(d.getDate() - 29 + i);
-        return {
-          day: d.toISOString().split('T')[0],
-          visited: 10 + Math.floor(Math.random() * 15),
-          registered: 3 + Math.floor(Math.random() * 8),
-          analyzeStart: 15 + Math.floor(Math.random() * 20),
-          analyzeDone: 14 + Math.floor(Math.random() * 18),
-          exported: 2 + Math.floor(Math.random() * 5),
-        };
-      }),
-    };
-
-    setData(demoData);
-    setLoading(false);
+    setError('');
+    try {
+      const res = await fetch('/api/analytics/dashboard');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `请求失败 (${res.status})`);
+      }
+      const json = await res.json();
+      setData(json);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '加载失败');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
