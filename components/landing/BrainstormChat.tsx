@@ -33,6 +33,42 @@ const PHASE_NAMES = [
   '落地执行',
 ];
 
+// 清理 markdown 格式，让文字更干净
+function formatMessage(text: string): string {
+  if (!text) return '';
+
+  // 移除 markdown 格式
+  let cleaned = text
+    // 移除 **粗体** → 粗体
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    // 移除 *斜体* → 斜体
+    .replace(/\*(.*?)\*/g, '$1')
+    // 移除 __粗体__ → 粗体
+    .replace(/__(.*?)__/g, '$1')
+    // 移除 _斜体_ → 斜体
+    .replace(/_(.*?)_/g, '$1')
+    // 移除 ~~删除线~~ → 删除线
+    .replace(/~~(.*?)~~/g, '$1')
+    // 移除 `代码` → 代码
+    .replace(/`(.*?)`/g, '$1')
+    // 移除 [链接](url) → 链接
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    // 移除 # 标题
+    .replace(/^#{1,6}\s+/gm, '')
+    // 移除 - 无序列表
+    .replace(/^\s*[-*+]\s+/gm, '• ')
+    // 移除 1. 有序列表
+    .replace(/^\s*\d+\.\s+/gm, '')
+    // 移除 > 引用
+    .replace(/^>\s+/gm, '')
+    // 移除多余空行
+    .replace(/\n{3,}/g, '\n\n')
+    // 移除首尾空白
+    .trim();
+
+  return cleaned;
+}
+
 export function BrainstormChat({ initialIdea, onComplete, onCancel }: BrainstormChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
@@ -243,7 +279,7 @@ export function BrainstormChat({ initialIdea, onComplete, onCancel }: Brainstorm
               fontSize: 13, lineHeight: 1.65,
               border: msg.role === 'user' ? 'none' : '1px solid var(--border)',
             }}>
-              {msg.content}
+              {formatMessage(msg.content)}
             </div>
 
             {/* Options as buttons */}
