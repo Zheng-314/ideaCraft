@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth';
 import { DOC_PROMPTS, SYSTEM_PROMPT } from '@/lib/deepseek/prompts';
 import { track } from '@/lib/analytics/track';
-import { checkQuota } from '@/lib/utils/quota';
+import { checkAndConsumeQuota } from '@/lib/utils/quota';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const MAX_RETRIES = 3;
@@ -82,9 +82,10 @@ export async function POST(request: NextRequest) {
   if (!prompt) return new Response('Unknown doc type', { status: 400 });
 
   // Overview 总是允许，其他文档需要配额（防止绕过前端直接调 API）
+  // 使用 checkAndConsumeQuota 原子性检查+扣减，防止并发双花
   if (docType !== 'overview') {
-    const quota = await checkQuota(userId);
-    if (!quota.allowed && !quota.isPro) {
+    const quota = await checkAndConsumeQuota(userId);
+    if (!quota.allowed) {
       return new Response(
         JSON.stringify({ error: 'paywall', message: '升级后可查看完整报告' }),
         { status: 402, headers: { 'Content-Type': 'application/json' } },

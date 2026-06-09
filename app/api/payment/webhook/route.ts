@@ -43,6 +43,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: 'OK' });
   }
 
+  // 校验支付金额是否与订单一致（防止伪造回调）
+  const paidFee = Number(total_fee);
+  if (paidFee !== order.amount) {
+    console.error(`[webhook] 金额不匹配: 订单 ${orderId} 期望 ${order.amount} 实际 ${paidFee}`);
+    return NextResponse.json({ error: '金额不匹配' }, { status: 400 });
+  }
+
   // 支付成功，更新用户权益
   await prisma.$transaction(async (tx) => {
     await tx.order.update({

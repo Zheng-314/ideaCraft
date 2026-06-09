@@ -1,6 +1,11 @@
 import { NextRequest } from 'next/server';
 import { DOC_PROMPTS, SYSTEM_PROMPT } from '@/lib/deepseek/prompts';
 import { track } from '@/lib/analytics/track';
+import { rateLimit, getClientIp } from '@/lib/utils/rate-limit';
+
+// 匿名用户限流：每 IP 每小时最多 3 次分析（与免费用户配额一致）
+const ANON_RATE_LIMIT = 3;
+const ANON_RATE_WINDOW_MS = 60 * 60 * 1000; // 1 小时
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const MAX_RETRIES = 3;
@@ -71,6 +76,17 @@ export async function POST(request: NextRequest) {
   if (!docType || typeof docType !== 'string') {
     return new Response('Bad Request: docType is required', { status: 400 });
   }
+
+  // 匿名用户 IP 限流，防止滥用
+  const ip = getClientIp(request);
+  const rl = rateLimit(`anon:${ip}`, ANON_RATE_LIMIT, ANON_RATE_WINDOW_MS);
+  if (!rl.allowed) {
+    return new Response(
+      JSON.stringify({ error: 'rate_limit', message: '免费分析次数已用完，请登录或购买次数包' }),
+      { status: 429, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
   track({ name: 'anonymous_analyze', props: { docType } });
 
   const prompt = DOC_PROMPTS[docType];
