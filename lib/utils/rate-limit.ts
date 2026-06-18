@@ -27,7 +27,7 @@ export function rateLimit(
   const entry = hits.get(key);
 
   if (!entry || entry.resetAt < now) {
-    hits.set(key, { count: 1, resetAtMs: now + windowMs });
+    hits.set(key, { count: 1, resetAt: now + windowMs });
     return { allowed: true, remaining: limit - 1, resetAtMs: now + windowMs };
   }
 
