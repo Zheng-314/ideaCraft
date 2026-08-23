@@ -146,7 +146,7 @@ export function ContentViewer({ ideaText, activeDocId, docStates, isComplete, is
               <p style={{ fontSize: 14, color: 'var(--text2)', marginBottom: 36, lineHeight: 1.6 }}>
                 {activeDoc.subtitle}
               </p>
-              <QuotaGate isLocked={!!isAnonymous || !hasQuota} lockReason={isAnonymous ? 'anonymous' : 'quota'}>
+              <QuotaGate isLocked={!isAnonymous && !hasQuota} lockReason="quota">
                 <EditableDocReader
                   content={docStates[activeDoc.id].content!}
                   editedContent={editedDocs[activeDoc.id]}
